@@ -22,6 +22,8 @@ class User(Base):
     premium_trial_ends_at = Column(DateTime(timezone=True), nullable=True)
     ingest_token = Column(String(32), unique=True, index=True, nullable=False, default=_new_ingest_token)
     avatar_url = Column(String(512), nullable=True)
+    apple_sub = Column(String(255), unique=True, index=True, nullable=True)
+    google_sub = Column(String(255), unique=True, index=True, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     closet_items = relationship("ClothingItem", back_populates="user", cascade="all, delete-orphan")

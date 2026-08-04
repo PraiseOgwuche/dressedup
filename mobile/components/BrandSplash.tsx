@@ -4,7 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 
 import { THEME, brandWordmark } from '../constants/theme';
 
-const WORD = 'DressedUp';
+const WORD = 'MyClosetPal';
 const LETTER_MS = 72;
 const HOLD_AFTER_MS = 700;
 

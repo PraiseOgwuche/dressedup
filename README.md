@@ -1,4 +1,4 @@
-# DressedUp
+# MyClosetPal
 
 Digital closet and outfit assistant.
 
@@ -62,6 +62,12 @@ cd backend && python scripts/run_outfit_benchmark.py
 
 Benchmark contract and rollout notes: [`backend/benchmarks/`](./backend/benchmarks/).
 
+## Sign in with Apple / Google
+
+1. Apple Developer → Identifiers → `com.praiseogwuche.myclosetpal` → enable **Sign in with Apple**.
+2. Google Cloud → create an **iOS** OAuth client for that bundle ID; put the client ID in `mobile/.env` as `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and on the API as `GOOGLE_CLIENT_IDS` (same value; comma-separate if you add a web client too).
+3. Social buttons need a **development** or **production** native build (not Expo Go for Apple).
+
 ## Production (Render + Neon)
 
 1. Create a Neon Postgres database and copy `DATABASE_URL`.
@@ -79,4 +85,4 @@ Benchmark contract and rollout notes: [`backend/benchmarks/`](./backend/benchmar
 | Postgres role missing | Use your macOS username in `DATABASE_URL`, run `createdb dressedup` |
 | Alembic revision mismatch | `python scripts/repair_alembic_version.py` then `alembic upgrade head` |
 | App cannot reach API | Same Wi‑Fi, API bound to `0.0.0.0`, fresh IP in `mobile/.env` |
-| Push notifications | Requires an EAS development build; Expo Go supports in-app plan actions only |
+| Push notifications | Requires an EAS **development** or TestFlight build (not Expo Go). Build: `cd mobile && npx eas-cli build --platform ios --profile development`, install from the Expo link, open the dev client, enable notifications under You / routine, then `POST /api/v1/notifications/test` while logged in. |

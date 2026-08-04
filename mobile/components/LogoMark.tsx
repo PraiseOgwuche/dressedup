@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { THEME } from '../constants/theme';
 
 /**
- * DressedUp mark — hanger hook forms a D, spread collar on the bar.
+ * MyClosetPal mark — hanger hook forms a D, spread collar on the bar.
  * viewBox 0 0 80 80
  */
 const HANGER =

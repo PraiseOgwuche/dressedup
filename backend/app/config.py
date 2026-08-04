@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     ENV: str = "development"
 
     # App Settings
-    APP_NAME: str = "DressedUp API"
+    APP_NAME: str = "MyClosetPal API"
     DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
     RUN_MIGRATIONS_ON_STARTUP: bool = False
@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
+    # Sign in with Apple — audience must match the iOS bundle id (or Services ID).
+    APPLE_CLIENT_ID: str = "com.praiseogwuche.myclosetpal"
+    # Google Sign-In — comma-separated OAuth client IDs (iOS + optional web).
+    GOOGLE_CLIENT_IDS: str = ""
 
     # AI closet ingestion. "stub" returns canned data (no tokens). Set to "anthropic"
     # (and provide ANTHROPIC_API_KEY) to use a real model; falls back to stub if no key.
@@ -54,7 +58,8 @@ class Settings(BaseSettings):
     INGEST_CONCURRENCY: int = 4
     # Flat-lay scan: max distinct items detected in one photo.
     MAX_MULTI_ITEMS_PER_PHOTO: int = 8
-    VISION_MAX_MULTI_OUTPUT_TOKENS: int = 1200
+    # Multi-item tool JSON is large (attrs + bbox × N); 1200 often truncates mid-call.
+    VISION_MAX_MULTI_OUTPUT_TOKENS: int = 4096
     # Receipt scan: max clothing line items parsed from one receipt photo.
     MAX_RECEIPT_ITEMS: int = 15
     VISION_MAX_RECEIPT_OUTPUT_TOKENS: int = 1500
@@ -109,9 +114,22 @@ class Settings(BaseSettings):
     NOTIFICATION_SCHEDULER_ENABLED: bool = False
     EXPO_ACCESS_TOKEN: str = ""
 
-    # Trip weather (Open-Meteo — free, no API key).
+    # Trip weather — Open-Meteo (free) or Apple WeatherKit (requires Apple Developer key).
     WEATHER_API_ENABLED: bool = True
     WEATHER_API_TIMEOUT_SEC: float = 12.0
+    # auto | openmeteo | weatherkit — auto uses WeatherKit when credentials are set.
+    WEATHER_PROVIDER: str = "auto"
+    WEATHERKIT_TEAM_ID: str = ""
+    WEATHERKIT_KEY_ID: str = ""
+    # Inline PEM (use \\n for newlines in env) or set WEATHERKIT_PRIVATE_KEY_PATH.
+    WEATHERKIT_PRIVATE_KEY: str = ""
+    WEATHERKIT_PRIVATE_KEY_PATH: str = ""
+    # Defaults to APPLE_CLIENT_ID (iOS bundle id) when empty.
+    WEATHERKIT_SERVICE_ID: str = ""
+
+    @property
+    def weatherkit_service_id(self) -> str:
+        return self.WEATHERKIT_SERVICE_ID.strip() or self.APPLE_CLIENT_ID
 
     # CORS — comma-separated in env files (List[str] would require JSON in .env)
     ALLOWED_ORIGINS: str = Field(

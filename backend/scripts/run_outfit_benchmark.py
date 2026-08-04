@@ -21,7 +21,7 @@ from app.evaluation.outfit_benchmark import (  # noqa: E402
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Benchmark the current DressedUp outfit engine.",
+        description="Benchmark the current MyClosetPal outfit engine.",
     )
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument(

@@ -29,11 +29,22 @@ import { AvatarCreatorModal } from '../../components/avatar/AvatarCreatorModal';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout, updateAvatarUrl } = useAuthStore();
+  const {
+    user,
+    logout,
+    updateAvatarUrl,
+    biometricAvailable,
+    biometricUnlockEnabled,
+    biometricLabel,
+    refreshBiometricState,
+    enableBiometricUnlock,
+    disableBiometricUnlock,
+  } = useAuthStore();
   const { items, fetchItems } = useClosetStore();
   const { routine, fetchRoutine, saveRoutine, sendMyPlan, saving, loading } = useRoutineStore();
   const [avatarCreatorOpen, setAvatarCreatorOpen] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
+  const [togglingBiometric, setTogglingBiometric] = useState(false);
 
   const [wakeTime, setWakeTime] = useState('07:00');
   const [weekdayActivities, setWeekdayActivities] = useState<string[]>(['work']);
@@ -92,7 +103,8 @@ export default function ProfileScreen() {
       loadEmailIngest();
       loadStreak();
       loadStyleProfile();
-    }, [fetchRoutine, loadEmailIngest, loadStreak, loadStyleProfile]),
+      refreshBiometricState();
+    }, [fetchRoutine, loadEmailIngest, loadStreak, loadStyleProfile, refreshBiometricState]),
   );
 
   useEffect(() => {
@@ -182,6 +194,24 @@ export default function ProfileScreen() {
         },
       ],
     );
+  };
+
+  const handleBiometricToggle = async (enabled: boolean) => {
+    setTogglingBiometric(true);
+    try {
+      if (enabled) {
+        await enableBiometricUnlock();
+      } else {
+        await disableBiometricUnlock();
+      }
+    } catch (error: any) {
+      Alert.alert(
+        'Could not update',
+        error?.message || `Confirm ${biometricLabel} and try again.`,
+      );
+    } finally {
+      setTogglingBiometric(false);
+    }
   };
 
   const handleSimulateEmailImport = async () => {
@@ -405,6 +435,25 @@ export default function ProfileScreen() {
           <Text style={styles.tripLinkArrow}>→</Text>
         </Pressable>
 
+        {biometricAvailable ? (
+          <View style={styles.securityCard}>
+            <Text style={styles.cardTitle}>Security</Text>
+            <View style={styles.switchRow}>
+              <View style={styles.switchCopy}>
+                <Text style={styles.switchLabel}>Unlock with {biometricLabel}</Text>
+                <Text style={styles.switchHint}>
+                  Use {biometricLabel} when reopening the app while you stay signed in.
+                </Text>
+              </View>
+              <Switch
+                value={biometricUnlockEnabled}
+                disabled={togglingBiometric}
+                onValueChange={handleBiometricToggle}
+              />
+            </View>
+          </View>
+        ) : null}
+
         <Button title="Log Out" onPress={handleLogout} variant="outline" style={styles.logoutButton} />
       </ScrollView>
 
@@ -533,4 +582,14 @@ const styles = StyleSheet.create({
   },
   tripLinkCopy: { flex: 1 },
   tripLinkArrow: { fontSize: 22, color: THEME.brand.ink },
+  securityCard: {
+    width: '100%',
+    backgroundColor: THEME.editorial.surface,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: THEME.editorial.border,
+    ...SHADOW.soft,
+  },
 });

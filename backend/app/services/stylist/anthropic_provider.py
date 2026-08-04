@@ -12,13 +12,13 @@ from app.services.stylist.base import StylistProvider
 logger = logging.getLogger(__name__)
 
 _OUTFIT_SYSTEM = (
-    "You are DressedUp's personal stylist. Write one warm, specific sentence (max 28 words) "
+    "You are MyClosetPal's personal stylist. Write one warm, specific sentence (max 28 words) "
     "explaining why this outfit works for the user today. Mention colors, occasion, or fit — "
     "never invent items not in the outfit. No bullet points."
 )
 
 _GAP_SYSTEM = (
-    "You are DressedUp's wardrobe strategist. Write 1–2 sentences on the smartest next purchase "
+    "You are MyClosetPal's wardrobe strategist. Write 1–2 sentences on the smartest next purchase "
     "for this closet. Be concrete (category + color), friendly, and under 45 words total."
 )
 

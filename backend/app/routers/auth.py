@@ -1,8 +1,17 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.schemas.user import UserCreate, UserLogin, UserResponse, UserUpdate, Token
+from app.schemas.user import (
+    AppleAuthRequest,
+    GoogleAuthRequest,
+    UserCreate,
+    UserLogin,
+    UserResponse,
+    UserUpdate,
+    Token,
+)
 from app.services.auth_service import AuthService
+from app.services.oauth_service import verify_apple_identity_token, verify_google_id_token
 from app.utils.dependencies import get_current_user
 from app.models.user import User
 
@@ -18,6 +27,25 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
 def login(login_data: UserLogin, db: Session = Depends(get_db)):
     """Login and get access token"""
     access_token = AuthService.authenticate_user(db, login_data)
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/apple", response_model=Token)
+def login_with_apple(payload: AppleAuthRequest, db: Session = Depends(get_db)):
+    """Sign in with Apple — verify identity token and return API JWT."""
+    identity = verify_apple_identity_token(
+        payload.identity_token,
+        full_name=payload.full_name,
+    )
+    access_token = AuthService.login_with_social(db, identity)
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/google", response_model=Token)
+def login_with_google(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
+    """Google Sign-In — verify ID token and return API JWT."""
+    identity = verify_google_id_token(payload.id_token)
+    access_token = AuthService.login_with_social(db, identity)
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.get("/me", response_model=UserResponse)

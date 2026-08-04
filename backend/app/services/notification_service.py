@@ -44,7 +44,7 @@ def plan_notification_text(plan: dict) -> tuple[str, str]:
     packs = [a for a in activities if a.get("mode") == "pack"]
     title = "Your outfit for today"
     if not wear:
-        return title, "Open DressedUp to see your plan."
+        return title, "Open MyClosetPal to see your plan."
 
     names = [
         name

@@ -152,3 +152,49 @@ def test_closet_item_context_and_gaps(client, auth_header):
     assert gap_body["by_slot"]["bottom"] >= 1
     assert gap_body["summary"]
 
+
+def test_apple_and_google_social_login(client, monkeypatch):
+    from app.services.oauth_service import SocialIdentity
+
+    def fake_apple(token, full_name=None):
+        return SocialIdentity(
+            provider="apple",
+            subject="apple-sub-1",
+            email="apple.user@example.com",
+            full_name=full_name or "Apple User",
+            email_verified=True,
+        )
+
+    def fake_google(token):
+        return SocialIdentity(
+            provider="google",
+            subject="google-sub-1",
+            email="google.user@example.com",
+            full_name="Google User",
+            email_verified=True,
+        )
+
+    monkeypatch.setattr("app.routers.auth.verify_apple_identity_token", fake_apple)
+    monkeypatch.setattr("app.routers.auth.verify_google_id_token", fake_google)
+
+    apple = client.post(
+        "/api/v1/auth/apple",
+        json={"identity_token": "x" * 40, "full_name": "Apple User"},
+    )
+    assert apple.status_code == 200
+    apple_token = apple.json()["access_token"]
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {apple_token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "apple.user@example.com"
+
+    # Second Apple sign-in reuses the same account.
+    apple2 = client.post("/api/v1/auth/apple", json={"identity_token": "y" * 40})
+    assert apple2.status_code == 200
+
+    google = client.post("/api/v1/auth/google", json={"id_token": "z" * 40})
+    assert google.status_code == 200
+    google_token = google.json()["access_token"]
+    gme = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {google_token}"})
+    assert gme.status_code == 200
+    assert gme.json()["email"] == "google.user@example.com"
+

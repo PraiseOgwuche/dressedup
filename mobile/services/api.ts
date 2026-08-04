@@ -132,6 +132,19 @@ export const authAPI = {
     return response.data;
   },
 
+  loginWithApple: async (payload: {
+    identity_token: string;
+    full_name?: string | null;
+  }): Promise<AuthResponse> => {
+    const response = await api.post<AuthResponse>('/auth/apple', payload);
+    return response.data;
+  },
+
+  loginWithGoogle: async (payload: { id_token: string }): Promise<AuthResponse> => {
+    const response = await api.post<AuthResponse>('/auth/google', payload);
+    return response.data;
+  },
+
   getCurrentUser: async (): Promise<User> => {
     const response = await api.get<User>('/auth/me');
     return response.data;

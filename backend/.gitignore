@@ -33,6 +33,8 @@ env/
 
 # Environment variables
 .env
+*.p8
+secrets/
 
 # IDE
 .vscode/

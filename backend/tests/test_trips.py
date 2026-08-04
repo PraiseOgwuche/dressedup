@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 from app.models.user import User
-from app.services.weather_service import DailyWeather
+from app.services.weather_service import DailyWeather, ForecastResult
 
 
 def test_trip_packing_plan(client, auth_header):
@@ -25,30 +25,33 @@ def test_trip_packing_plan(client, auth_header):
 
 @patch("app.services.trip_service.WeatherService.forecast_for_trip")
 def test_trip_packing_uses_forecast_per_day(mock_forecast, client, auth_header):
-    mock_forecast.return_value = [
-        DailyWeather(
-            date=date(2026, 7, 24),
-            weather_tag="hot",
-            summary="clear, high 88°F / low 74°F",
-            temp_high_c=31.0,
-            temp_low_c=23.0,
-        ),
-        DailyWeather(
-            date=date(2026, 7, 25),
-            weather_tag="rainy",
-            summary="rain showers, high 82°F / low 72°F · 8mm precip",
-            temp_high_c=28.0,
-            temp_low_c=22.0,
-            precipitation_mm=8.0,
-        ),
-        DailyWeather(
-            date=date(2026, 7, 26),
-            weather_tag="hot",
-            summary="mostly clear, high 90°F / low 76°F",
-            temp_high_c=32.0,
-            temp_low_c=24.0,
-        ),
-    ]
+    mock_forecast.return_value = ForecastResult(
+        days=[
+            DailyWeather(
+                date=date(2026, 7, 24),
+                weather_tag="hot",
+                summary="clear, high 88°F / low 74°F",
+                temp_high_c=31.0,
+                temp_low_c=23.0,
+            ),
+            DailyWeather(
+                date=date(2026, 7, 25),
+                weather_tag="rainy",
+                summary="rain showers, high 82°F / low 72°F · 8mm precip",
+                temp_high_c=28.0,
+                temp_low_c=22.0,
+                precipitation_mm=8.0,
+            ),
+            DailyWeather(
+                date=date(2026, 7, 26),
+                weather_tag="hot",
+                summary="mostly clear, high 90°F / low 76°F",
+                temp_high_c=32.0,
+                temp_low_c=24.0,
+            ),
+        ],
+        source="open-meteo",
+    )
 
     create = client.post(
         "/api/v1/trips/plans",

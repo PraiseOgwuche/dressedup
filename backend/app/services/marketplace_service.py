@@ -33,10 +33,10 @@ class MarketplaceService:
     def _buyer_mailto(seller: User, buyer: User, listing: ClosetListing) -> str:
         buyer_name = buyer.full_name if buyer else "Someone"
         price_line = MarketplaceService._format_price_line(listing)
-        subject = quote(f"DressedUp: interested in {listing.title}")
+        subject = quote(f"MyClosetPal: interested in {listing.title}")
         body = quote(
             f"Hi {seller.full_name.split()[0] if seller.full_name else 'there'},\n\n"
-            f"I'm {buyer_name} and I'm interested in your DressedUp listing:\n"
+            f"I'm {buyer_name} and I'm interested in your MyClosetPal listing:\n"
             f"• {listing.title}\n"
             f"• {price_line}\n\n"
             f"Let's coordinate pickup or shipping off-app.\n"
@@ -47,7 +47,7 @@ class MarketplaceService:
     def _seller_reply_mailto(seller: User, buyer: User, listing: ClosetListing) -> str:
         buyer_first = buyer.full_name.split()[0] if buyer.full_name else "there"
         price_line = MarketplaceService._format_price_line(listing)
-        subject = quote(f"Re: {listing.title} on DressedUp")
+        subject = quote(f"Re: {listing.title} on MyClosetPal")
         body = quote(
             f"Hi {buyer_first},\n\n"
             f"Thanks for your interest in my listing:\n"

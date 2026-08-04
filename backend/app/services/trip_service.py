@@ -96,8 +96,8 @@ class TripService:
             return [], "manual", "Weather API disabled — using default outfit rules."
 
         try:
-            forecast = WeatherService.forecast_for_trip(plan.destination, start, end)
-            return forecast, "open-meteo", None
+            result = WeatherService.forecast_for_trip(plan.destination, start, end)
+            return result.days, result.source, None
         except Exception as exc:
             logger.warning("trip weather fetch failed for %s: %s", plan.destination, exc)
             fallback = plan.weather_tag or "mild"

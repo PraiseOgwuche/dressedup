@@ -3,6 +3,13 @@ import { useAuthStore } from '../store/authStore';
 
 export default function Index() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const needsUnlock = useAuthStore((state) => state.needsUnlock);
 
-  return <Redirect href={isAuthenticated ? '/(tabs)/home' : '/(auth)/login'} />;
+  if (isAuthenticated) {
+    return <Redirect href="/(tabs)/home" />;
+  }
+  if (needsUnlock) {
+    return <Redirect href="/(auth)/unlock" />;
+  }
+  return <Redirect href="/(auth)/login" />;
 }

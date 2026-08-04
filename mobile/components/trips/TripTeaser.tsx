@@ -8,6 +8,8 @@ import { hasPremiumAccess, TripPlan, User } from '../../types';
 
 type Props = {
   user: User | null;
+  /** Nested in Today "More for today" — no outer hero margins. */
+  compact?: boolean;
 };
 
 function daysUntil(startDate?: string | null): number | null {
@@ -37,7 +39,7 @@ function formatTripDates(trip: TripPlan): string {
   return `${trip.days} day${trip.days === 1 ? '' : 's'}`;
 }
 
-export function TripTeaser({ user }: Props) {
+export function TripTeaser({ user, compact = false }: Props) {
   const router = useRouter();
   const [upcoming, setUpcoming] = useState<TripPlan | null>(null);
 
@@ -62,9 +64,12 @@ export function TripTeaser({ user }: Props) {
   );
 
   return (
-    <Pressable style={styles.card} onPress={() => router.push('/(tabs)/trips')}>
+    <Pressable
+      style={[styles.card, compact && styles.cardCompact]}
+      onPress={() => router.push('/(tabs)/trips')}
+    >
       <View style={styles.copy}>
-        <Text style={styles.eyebrow}>Trip planner</Text>
+        {!compact ? <Text style={styles.eyebrow}>Trip planner</Text> : null}
         {upcoming ? (
           <>
             <Text style={styles.title}>{upcoming.destination}</Text>
@@ -72,14 +77,14 @@ export function TripTeaser({ user }: Props) {
           </>
         ) : (
           <>
-            <Text style={styles.title}>Planning a trip?</Text>
+            <Text style={styles.title}>{compact ? 'Plan a trip' : 'Planning a trip?'}</Text>
             <Text style={styles.body}>
               Day-by-day outfits + a deduped suitcase list from your closet.
             </Text>
           </>
         )}
       </View>
-      <Text style={styles.chevron}>→</Text>
+      <Text style={styles.chevron}>{compact ? '+' : '→'}</Text>
     </Pressable>
   );
 }
@@ -97,6 +102,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.utility.border,
     ...SHADOW.soft,
+  },
+  cardCompact: {
+    marginHorizontal: 0,
+    marginTop: 0,
+    marginBottom: 12,
+    borderRadius: 16,
   },
   copy: { flex: 1, gap: 4 },
   eyebrow: {

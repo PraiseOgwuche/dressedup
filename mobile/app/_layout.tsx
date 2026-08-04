@@ -13,6 +13,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function RootLayout() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const needsUnlock = useAuthStore((state) => state.needsUnlock);
   const loadUser = useAuthStore((state) => state.loadUser);
   const fetchRoutine = useRoutineStore((state) => state.fetchRoutine);
   const syncPushIfEnabled = useRoutineStore((state) => state.syncPushIfEnabled);
@@ -27,6 +28,13 @@ export default function RootLayout() {
     if (!isAuthenticated) return;
     fetchRoutine().then(() => syncPushIfEnabled());
   }, [isAuthenticated, fetchRoutine, syncPushIfEnabled]);
+
+  useEffect(() => {
+    if (!authReady || !splashDone) return;
+    if (needsUnlock && !isAuthenticated) {
+      router.replace('/(auth)/unlock');
+    }
+  }, [authReady, splashDone, needsUnlock, isAuthenticated, router]);
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener(() => {

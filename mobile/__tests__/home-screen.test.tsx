@@ -69,7 +69,7 @@ jest.mock('../services/api', () => ({
 describe('HomeScreen', () => {
   it('renders generator and greeting', () => {
     const { getByText } = render(<HomeScreen />);
-    expect(getByText('DRESSEDUP')).toBeTruthy();
+    expect(getByText('MYCLOSETPAL')).toBeTruthy();
     expect(getByText(/Good morning, Test/)).toBeTruthy();
     expect(getByText("Today's look")).toBeTruthy();
   });

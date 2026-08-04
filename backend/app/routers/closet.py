@@ -137,7 +137,16 @@ async def ingest_multi_item_photo(
     """Flat-lay scan: one photo with several garments → multiple confirmable drafts."""
     garment_bytes, garment_ext = await _read_image(garment)
     label_bytes = (await _read_image(label))[0] if label is not None else None
-    return IngestionService.ingest_multi(garment_bytes, garment_ext, label_bytes)
+    try:
+        return IngestionService.ingest_multi(garment_bytes, garment_ext, label_bytes)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "Could not detect items in that photo. "
+                "Try a clearer flat-lay with space between pieces, or scan one item at a time."
+            ),
+        ) from exc
 
 
 @router.post("/ingest/receipt", response_model=ReceiptIngestResult)

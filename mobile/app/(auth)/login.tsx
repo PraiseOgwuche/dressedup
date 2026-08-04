@@ -14,11 +14,13 @@ import { useAuthStore } from '../../store/authStore';
 import { getApiErrorMessage } from '../../services/errors';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { SocialAuthButtons } from '../../components/SocialAuthButtons';
 import { THEME, brandWordmark } from '../../constants/theme';
+import { offerBiometricEnrollmentIfNeeded } from '../../services/offerBiometricEnrollment';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const { login, loginWithApple, loginWithGoogle, isLoading, error, clearError } = useAuthStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,13 +43,18 @@ export default function LoginScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const goHomeAfterAuth = async () => {
+    await offerBiometricEnrollmentIfNeeded();
+    router.replace('/(tabs)/home');
+  };
+
   const handleLogin = async () => {
     if (!validate()) return;
 
     clearError();
     try {
       await login({ email, password });
-      router.replace('/(tabs)/home');
+      await goHomeAfterAuth();
     } catch (error: any) {
       Alert.alert('Login Failed', getApiErrorMessage(error, 'Please check your credentials and try again.'));
     }
@@ -62,7 +69,7 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.content}>
             <View style={styles.header}>
-              <Text style={styles.logo}>DressedUp</Text>
+              <Text style={styles.logo}>MyClosetPal</Text>
               <Text style={styles.subtitle}>Your intelligent wardrobe assistant</Text>
             </View>
 
@@ -98,11 +105,29 @@ export default function LoginScreen() {
                 style={styles.loginButton}
               />
 
-              <Button
-                title="Create Account"
-                onPress={() => router.push('/(auth)/signup')}
-                variant="editorialOutline"
+              <SocialAuthButtons
+                loading={isLoading}
+                onApple={async ({ identityToken, fullName }) => {
+                  clearError();
+                  await loginWithApple({ identityToken, fullName });
+                  await goHomeAfterAuth();
+                }}
+                onGoogle={async (idToken) => {
+                  clearError();
+                  await loginWithGoogle(idToken);
+                  await goHomeAfterAuth();
+                }}
               />
+
+              <View style={styles.altAuth}>
+                <Text style={styles.altAuthPrompt}>New here?</Text>
+                <Text
+                  style={styles.altAuthLink}
+                  onPress={() => router.push('/(auth)/signup')}
+                >
+                  Create Account
+                </Text>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -146,6 +171,22 @@ const styles = StyleSheet.create({
   },
   loginButton: {
     marginBottom: 12,
+  },
+  altAuth: {
+    marginTop: 28,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  altAuthPrompt: {
+    fontSize: 15,
+    color: THEME.editorial.textMuted,
+  },
+  altAuthLink: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: THEME.brand.ink,
   },
   errorText: {
     color: THEME.shared.error,

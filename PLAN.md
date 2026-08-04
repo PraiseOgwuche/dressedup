@@ -1,4 +1,4 @@
-# DressedUp — product status
+# MyClosetPal — product status
 
 Digital closet with low-effort capture, outfit suggestions, laundry tracking, and daily planning.
 

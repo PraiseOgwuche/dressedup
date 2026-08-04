@@ -14,11 +14,13 @@ import { useAuthStore } from '../../store/authStore';
 import { getApiErrorMessage } from '../../services/errors';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { SocialAuthButtons } from '../../components/SocialAuthButtons';
 import { THEME, utilityTitle, brandWordmark } from '../../constants/theme';
+import { offerBiometricEnrollmentIfNeeded } from '../../services/offerBiometricEnrollment';
 
 export default function SignupScreen() {
   const router = useRouter();
-  const { register, isLoading, error, clearError } = useAuthStore();
+  const { register, loginWithApple, loginWithGoogle, isLoading, error, clearError } = useAuthStore();
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -65,6 +67,11 @@ export default function SignupScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const goHomeAfterAuth = async () => {
+    await offerBiometricEnrollmentIfNeeded();
+    router.replace('/(tabs)/home');
+  };
+
   const handleSignup = async () => {
     if (!validate()) return;
 
@@ -75,7 +82,7 @@ export default function SignupScreen() {
         email,
         password,
       });
-      router.replace('/(tabs)/home');
+      await goHomeAfterAuth();
     } catch (error: any) {
       Alert.alert('Registration Failed', getApiErrorMessage(error, 'Please try again.'));
     }
@@ -90,9 +97,9 @@ export default function SignupScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.content}>
             <View style={styles.header}>
-              <Text style={styles.logo}>DressedUp</Text>
+              <Text style={styles.logo}>MyClosetPal</Text>
               <Text style={styles.title}>Create account</Text>
-              <Text style={styles.subtitle}>Join DressedUp today</Text>
+              <Text style={styles.subtitle}>Join MyClosetPal today</Text>
             </View>
 
             <View style={styles.form}>
@@ -144,11 +151,26 @@ export default function SignupScreen() {
                 style={styles.signupButton}
               />
 
-              <Button
-                title="Already have an account? Log In"
-                onPress={() => router.back()}
-                variant="editorialOutline"
+              <SocialAuthButtons
+                loading={isLoading}
+                onApple={async ({ identityToken, fullName }) => {
+                  clearError();
+                  await loginWithApple({ identityToken, fullName });
+                  await goHomeAfterAuth();
+                }}
+                onGoogle={async (idToken) => {
+                  clearError();
+                  await loginWithGoogle(idToken);
+                  await goHomeAfterAuth();
+                }}
               />
+
+              <View style={styles.altAuth}>
+                <Text style={styles.altAuthPrompt}>Already have an account?</Text>
+                <Text style={styles.altAuthLink} onPress={() => router.back()}>
+                  Log In
+                </Text>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -195,6 +217,23 @@ const styles = StyleSheet.create({
   },
   signupButton: {
     marginBottom: 12,
+  },
+  altAuth: {
+    marginTop: 28,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  altAuthPrompt: {
+    fontSize: 15,
+    color: THEME.editorial.textMuted,
+  },
+  altAuthLink: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: THEME.brand.ink,
   },
   errorText: {
     color: THEME.shared.error,

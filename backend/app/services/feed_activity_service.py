@@ -221,7 +221,7 @@ class FeedActivityService:
                     key="streak:nudge",
                     type="streak_nudge",
                     actor_user_id=None,
-                    actor_name="DressedUp",
+                    actor_name="MyClosetPal",
                     message=(
                         f"Don't break your {streak.current_streak}-day streak — "
                         "log today's fit on Home."

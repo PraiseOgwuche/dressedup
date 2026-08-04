@@ -32,11 +32,11 @@ export function LogoLockup({
     <View
       style={[styles.wrap, style]}
       accessibilityRole="image"
-      accessibilityLabel="DressedUp"
+      accessibilityLabel="MyClosetPal"
     >
       <LogoMark size={markSize} color={color} />
       {showWordmark ? (
-        <Text style={[wordmarkStyle, { color: THEME.editorial.accentDark }]}>DRESSEDUP</Text>
+        <Text style={[wordmarkStyle, { color: THEME.editorial.accentDark }]}>MYCLOSETPAL</Text>
       ) : null}
     </View>
   );

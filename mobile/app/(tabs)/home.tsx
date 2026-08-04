@@ -361,15 +361,13 @@ export default function HomeScreen() {
       <ScrollView bounces showsVerticalScrollIndicator={false}>
         {/* —— Editorial hero zone —— */}
         <SafeAreaView edges={['top']} style={styles.editorialZone}>
-          <Text style={styles.brand}>DRESSEDUP</Text>
+          <Text style={styles.brand}>MYCLOSETPAL</Text>
           <Text style={styles.greeting}>Good morning, {firstName(user?.full_name)}</Text>
           <Text style={styles.heroSubtitle}>
             {items.length > 0
               ? `Today's look · ${items.length} piece${items.length === 1 ? '' : 's'} · ${items.filter((i) => i.is_clean).length} clean`
               : "Today's look"}
           </Text>
-
-          <TripTeaser user={user} />
 
           {items.length === 0 ? (
             <View style={styles.emptyCloset}>
@@ -540,6 +538,8 @@ export default function HomeScreen() {
             />
             <Button title="Regenerate" loading={isLoading} onPress={loadSuggestion} />
           </CollapsibleSection>
+
+          <TripTeaser user={user} compact />
         </View>
       </ScrollView>
       <ShareFitModal

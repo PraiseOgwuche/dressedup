@@ -16,6 +16,13 @@ class UserLogin(BaseModel):
 class UserUpdate(BaseModel):
     avatar_url: Optional[str] = Field(default=None, max_length=512)
 
+class AppleAuthRequest(BaseModel):
+    identity_token: str = Field(min_length=20)
+    full_name: Optional[str] = Field(default=None, max_length=200)
+
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(min_length=20)
+
 class UserResponse(UserBase):
     id: int
     is_active: bool

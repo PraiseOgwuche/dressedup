@@ -1,5 +1,6 @@
 import base64
 import io
+import logging
 from typing import Optional
 
 import anthropic
@@ -16,6 +17,8 @@ from app.taxonomy import (
     SEASONS,
     WEATHER_TAGS,
 )
+
+logger = logging.getLogger(__name__)
 
 _ATTR_FIELDS = [
     "name",
@@ -75,11 +78,13 @@ _TOOL = {
 _MULTI_SYSTEM_PROMPT = (
     "You are a wardrobe cataloging assistant. The photo may show several distinct "
     "clothing items (flat-lay on a bed, outfit pile, closet shelf). Identify every "
-    "separate garment or accessory and catalog each one. Do not merge multiple items "
-    "into one entry. For each item, also return a tight bounding box (bbox) as "
-    "normalized fractions of the full image (x,y = top-left; w,h = size; all 0–1). "
-    "Boxes may lightly overlap but should not cover the whole photo unless only one "
-    "item is present. Only set brand/material/size when clearly visible."
+    "separate garment or accessory and catalog each one via save_clothing_items. "
+    "Do not merge multiple items into one entry. Prefer a tight bbox per item as "
+    "normalized fractions of the full image (x,y = top-left; w,h = size; all 0–1); "
+    "omit bbox only if you cannot localize the item. Boxes may lightly overlap but "
+    "should not cover the whole photo unless only one item is present. Only set "
+    "brand/material/size when clearly visible. Always return at least one item if "
+    "any apparel is visible."
 )
 
 _BBOX_SCHEMA = {
@@ -100,7 +105,8 @@ _MULTI_ITEM_SCHEMA = {
         **_TOOL["input_schema"]["properties"],
         "bbox": _BBOX_SCHEMA,
     },
-    "required": ["name", "category", "bbox"],
+    # bbox preferred for crops but optional — requiring it caused empty tool calls.
+    "required": ["name", "category"],
 }
 
 _MULTI_TOOL = {
@@ -248,8 +254,8 @@ class AnthropicVisionProvider(VisionProvider):
             {
                 "type": "text",
                 "text": (
-                    "Flat-lay / multi-item photo — list every separate garment or accessory "
-                    "you can see:"
+                    "Flat-lay / multi-item photo — call save_clothing_items with every "
+                    "separate garment or accessory you can see (one entry each):"
                 ),
             },
             self._image_block(self._to_jpeg_b64(garment_image)),
@@ -267,12 +273,36 @@ class AnthropicVisionProvider(VisionProvider):
             messages=[{"role": "user", "content": content}],
         )
 
-        data = next((b.input for b in message.content if b.type == "tool_use"), None)
-        if not data or not data.get("items"):
-            raise RuntimeError("Vision model returned no items for multi scan.")
+        stop_reason = getattr(message, "stop_reason", None)
+        tool_blocks = [b for b in message.content if getattr(b, "type", None) == "tool_use"]
+        data = next((b.input for b in tool_blocks), None)
+        raw_items = (data or {}).get("items") if isinstance(data, dict) else None
+        if not isinstance(raw_items, list):
+            raw_items = []
+
+        logger.info(
+            "Multi vision stop_reason=%s tool_blocks=%s raw_items=%s",
+            stop_reason,
+            len(tool_blocks),
+            len(raw_items),
+        )
+        if stop_reason == "max_tokens":
+            logger.warning(
+                "Multi vision hit max_tokens (%s); using %s partial item(s) if any",
+                settings.VISION_MAX_MULTI_OUTPUT_TOKENS,
+                len(raw_items),
+            )
 
         has_label = label_image is not None
-        drafts = [self._to_draft(item, has_label=has_label) for item in data["items"]]
+        drafts: list[DraftItem] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            if not item.get("name") and not item.get("category"):
+                continue
+            drafts.append(self._to_draft(item, has_label=has_label))
+
+        # Empty list lets IngestionService fall back to single-item extract.
         return drafts[: settings.MAX_MULTI_ITEMS_PER_PHOTO]
 
     def extract_from_receipt(self, receipt_image: bytes) -> ReceiptExtract:

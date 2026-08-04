@@ -54,11 +54,17 @@ class IngestionService:
         storage = get_storage_provider()
         source_image_url = storage.save(garment_bytes, ext=garment_ext, subdir="items")
 
-        drafts = get_vision_provider().extract_multi_attributes(
-            garment_image=garment_bytes,
-            label_image=label_bytes,
-        )
+        try:
+            drafts = get_vision_provider().extract_multi_attributes(
+                garment_image=garment_bytes,
+                label_image=label_bytes,
+            )
+        except Exception as exc:
+            logger.warning("Multi vision failed (%s); falling back to single-item extract", exc)
+            drafts = []
+
         if not drafts:
+            logger.info("Multi scan returned no items; falling back to single-item extract")
             drafts = [get_vision_provider().extract_attributes(garment_bytes, label_bytes)]
 
         entries: list[MultiIngestEntry] = []
