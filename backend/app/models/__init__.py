@@ -14,6 +14,7 @@ from app.models.listing_interest import ListingInterest
 from app.models.style_signal import StyleSignal
 from app.models.user_feed_state import UserFeedState
 from app.models.closet_import import ClosetImport, ClosetImportPhoto
+from app.models.moderation import ContentReport, UserBlock
 
 __all__ = [
     "User",
@@ -33,4 +34,6 @@ __all__ = [
     "UserFeedState",
     "ClosetImport",
     "ClosetImportPhoto",
+    "ContentReport",
+    "UserBlock",
 ]

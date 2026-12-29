@@ -60,6 +60,11 @@ export function FeedActivitySheet({
       router.push('/(tabs)/home');
       return;
     }
+    if (item.type === 'listing_interest') {
+      onClose();
+      router.push('/(tabs)/shop');
+      return;
+    }
     if (item.post_id && onOpenPost) {
       onOpenPost(item.post_id);
     }
@@ -88,7 +93,8 @@ export function FeedActivitySheet({
           ) : (
             <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
               {items.map((item) => {
-                const tappable = item.type === 'streak_nudge' || !!item.post_id;
+                const tappable =
+                  item.type === 'streak_nudge' || item.type === 'listing_interest' || !!item.post_id;
                 return (
                   <Pressable
                     key={item.id}

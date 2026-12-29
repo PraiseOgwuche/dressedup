@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -107,8 +109,17 @@ export function CreateListingModal({ visible, onClose, onCreated, listedItemIds 
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.container}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 48 : 0}
+      >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>List from closet</Text>
           <Text style={styles.subtitle}>
@@ -202,7 +213,7 @@ export function CreateListingModal({ visible, onClose, onCreated, listedItemIds 
           <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button title="List item" loading={submitting} onPress={handleSubmit} />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -16,6 +16,7 @@ from app.models.social_post_like import SocialPostLike
 from app.models.user import User
 from app.models.user_feed_state import UserFeedState
 from app.models.user_follow import UserFollow
+from app.services.moderation_service import ModerationService
 from app.services.social_service import SocialService
 from app.services.streak_service import StreakService
 
@@ -212,6 +213,16 @@ class FeedActivityService:
                     created_at=interest.created_at,
                 )
             )
+
+        hidden_users = ModerationService.hidden_users(db, user_id)
+        hidden = {
+            "new_post": {f"post:{i}" for i in ModerationService.hidden_content(db, user_id, "post")},
+            "comment": {f"comment:{i}" for i in ModerationService.hidden_content(db, user_id, "comment")},
+        }
+        events = [
+            e for e in events
+            if e.actor_user_id not in hidden_users and e.key not in hidden.get(e.type, ())
+        ]
 
         streak = StreakService.get_streak(db, user_id)
         today = datetime.now(UTC).date()

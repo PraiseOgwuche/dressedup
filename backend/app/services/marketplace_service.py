@@ -18,6 +18,7 @@ from app.schemas.marketplace import (
     MyListingInterest,
     ReceivedListingInterest,
 )
+from app.services.moderation_service import ModerationService
 
 
 class MarketplaceService:
@@ -90,12 +91,15 @@ class MarketplaceService:
         )
 
     @classmethod
-    def _interest_counts(cls, db: Session, listing_ids: list[int]) -> dict[int, int]:
+    def _interest_counts(cls, db: Session, owner_id: int, listing_ids: list[int]) -> dict[int, int]:
         if not listing_ids:
             return {}
         rows = (
             db.query(ListingInterest.listing_id, func.count(ListingInterest.id))
-            .filter(ListingInterest.listing_id.in_(listing_ids))
+            .filter(
+                ListingInterest.listing_id.in_(listing_ids),
+                ListingInterest.user_id.notin_(ModerationService.hidden_users(db, owner_id)),
+            )
             .group_by(ListingInterest.listing_id)
             .all()
         )
@@ -130,7 +134,11 @@ class MarketplaceService:
         limit = max(1, min(limit, 50))
         offset = max(0, offset)
 
-        q = cls._base_query(db).filter(ClosetListing.status == "active")
+        q = cls._base_query(db).filter(
+            ClosetListing.status == "active",
+            ClosetListing.user_id.notin_(ModerationService.hidden_users(db, viewer_id)),
+            ClosetListing.id.notin_(ModerationService.hidden_content(db, viewer_id, "listing")),
+        )
         if listing_type in ("sell", "gift"):
             q = q.filter(ClosetListing.listing_type == listing_type)
         if category:
@@ -164,7 +172,7 @@ class MarketplaceService:
             .order_by(ClosetListing.created_at.desc())
             .all()
         )
-        counts = cls._interest_counts(db, [row.id for row in rows])
+        counts = cls._interest_counts(db, user_id, [row.id for row in rows])
         return [
             cls._serialize(row, viewer_id=user_id, interest_count=counts.get(row.id, 0))
             for row in rows
@@ -249,7 +257,7 @@ class MarketplaceService:
         db.commit()
         db.refresh(listing)
         listing = cls._base_query(db).filter(ClosetListing.id == listing.id).one()
-        counts = cls._interest_counts(db, [listing.id])
+        counts = cls._interest_counts(db, user_id, [listing.id])
         return cls._serialize(listing, viewer_id=user_id, interest_count=counts.get(listing.id, 0))
 
     @classmethod
@@ -282,10 +290,12 @@ class MarketplaceService:
     @classmethod
     def express_interest(cls, db: Session, viewer_id: int, listing_id: int) -> ListingInterestResponse:
         listing = cls._base_query(db).filter(ClosetListing.id == listing_id).first()
-        if not listing or listing.status != "active":
+        if not listing or listing.status != "active" or not listing.user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found.")
         if listing.user_id == viewer_id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This is your listing.")
+        if not ModerationService.can_see(db, viewer_id, "listing", listing_id, listing.user_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found.")
 
         seller: User = listing.user
         buyer = db.query(User).filter(User.id == viewer_id).first()
@@ -306,7 +316,10 @@ class MarketplaceService:
         rows = (
             db.query(ListingInterest)
             .options(joinedload(ListingInterest.user))
-            .filter(ListingInterest.listing_id == listing_id)
+            .filter(
+                ListingInterest.listing_id == listing_id,
+                ListingInterest.user_id.notin_(ModerationService.hidden_users(db, user_id)),
+            )
             .order_by(ListingInterest.created_at.desc())
             .all()
         )
@@ -337,6 +350,7 @@ class MarketplaceService:
             .filter(
                 ClosetListing.user_id == user_id,
                 ClosetListing.status != "removed",
+                ListingInterest.user_id.notin_(ModerationService.hidden_users(db, user_id)),
             )
             .order_by(ListingInterest.created_at.desc())
             .limit(50)
@@ -375,10 +389,14 @@ class MarketplaceService:
             .limit(50)
             .all()
         )
+        hidden_users = ModerationService.hidden_users(db, user_id)
+        hidden_listings = ModerationService.hidden_content(db, user_id, "listing")
         results: list[MyListingInterest] = []
         for row in rows:
             listing = row.listing
             if not listing or listing.status == "removed":
+                continue
+            if listing.user_id in hidden_users or listing.id in hidden_listings:
                 continue
             results.append(
                 MyListingInterest(

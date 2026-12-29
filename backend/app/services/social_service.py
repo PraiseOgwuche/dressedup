@@ -22,6 +22,7 @@ from app.schemas.social import (
     SocialPostResponse,
     SocialUserSummary,
 )
+from app.services.moderation_service import ModerationService
 from app.services.storage import get_storage_provider
 from app.services.style_signal_service import StyleSignalService
 
@@ -101,6 +102,13 @@ class SocialService:
         )
 
     @staticmethod
+    def _visible_post(db: Session, post_id: int, viewer_id: Optional[int], query=None) -> SocialPost:
+        post = (query or db.query(SocialPost)).filter(SocialPost.id == post_id).first()
+        if not post or not ModerationService.can_see(db, viewer_id, "post", post_id, post.user_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
+        return post
+
+    @staticmethod
     def _liked_post_ids(db: Session, viewer_id: int, post_ids: list[int]) -> set[int]:
         if not post_ids:
             return set()
@@ -136,6 +144,10 @@ class SocialService:
             allowed = following | {viewer_id}
             query = query.filter(SocialPost.user_id.in_(allowed))
 
+        query = query.filter(
+            SocialPost.user_id.notin_(ModerationService.hidden_users(db, viewer_id)),
+            SocialPost.id.notin_(ModerationService.hidden_content(db, viewer_id, "post")),
+        )
         posts = query.order_by(SocialPost.created_at.desc(), SocialPost.id.desc()).offset(offset).limit(limit).all()
 
         liked_ids: set[int] = set()
@@ -156,9 +168,7 @@ class SocialService:
 
     @staticmethod
     def get_post(db: Session, post_id: int, viewer_id: Optional[int] = None) -> SocialPostResponse:
-        post = SocialService._post_query(db).filter(SocialPost.id == post_id).first()
-        if not post:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
+        post = SocialService._visible_post(db, post_id, viewer_id, SocialService._post_query(db))
 
         liked = False
         following_author = False
@@ -251,14 +261,15 @@ class SocialService:
         db.query(StyleSignal).filter(StyleSignal.post_id == post_id).update(
             {StyleSignal.post_id: None}, synchronize_session=False
         )
+        comment_ids = [r[0] for r in db.query(SocialPostComment.id).filter(SocialPostComment.post_id == post_id)]
+        ModerationService.forget_content(db, "comment", comment_ids)
+        ModerationService.forget_content(db, "post", [post_id])
         db.delete(post)
         db.commit()
 
     @staticmethod
     def toggle_like(db: Session, user_id: int, post_id: int) -> SocialPostLikeResponse:
-        post = db.query(SocialPost).filter(SocialPost.id == post_id).first()
-        if not post:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
+        post = SocialService._visible_post(db, post_id, user_id)
 
         existing = (
             db.query(SocialPostLike)
@@ -296,14 +307,16 @@ class SocialService:
         post_id: int,
         viewer_id: Optional[int] = None,
     ) -> list[SocialCommentResponse]:
-        post = db.query(SocialPost).filter(SocialPost.id == post_id).first()
-        if not post:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
+        SocialService._visible_post(db, post_id, viewer_id)
 
         comments = (
             db.query(SocialPostComment)
             .options(joinedload(SocialPostComment.user))
-            .filter(SocialPostComment.post_id == post_id)
+            .filter(
+                SocialPostComment.post_id == post_id,
+                SocialPostComment.user_id.notin_(ModerationService.hidden_users(db, viewer_id)),
+                SocialPostComment.id.notin_(ModerationService.hidden_content(db, viewer_id, "comment")),
+            )
             .order_by(SocialPostComment.created_at.asc())
             .all()
         )
@@ -327,11 +340,11 @@ class SocialService:
         post_id: int,
         payload: SocialCommentCreate,
     ) -> SocialCommentResponse:
-        post = db.query(SocialPost).filter(SocialPost.id == post_id).first()
-        if not post:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
+        post = SocialService._visible_post(db, post_id, user_id)
 
         body = payload.body.strip()
+        if not body:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Write something first.")
         comment = SocialPostComment(post_id=post_id, user_id=user_id, body=body)
         db.add(comment)
         post.comments_count = (post.comments_count or 0) + 1
@@ -365,6 +378,7 @@ class SocialService:
         if post:
             post.comments_count = max((post.comments_count or 0) - 1, 0)
 
+        ModerationService.forget_content(db, "comment", [comment_id])
         db.delete(comment)
         db.commit()
 
@@ -383,7 +397,12 @@ class SocialService:
             .all()
         )
 
-        users = db.query(User).filter(User.is_active.is_(True)).order_by(User.full_name.asc()).all()
+        users = (
+            db.query(User)
+            .filter(User.is_active.is_(True), User.id.notin_(ModerationService.hidden_users(db, viewer_id)))
+            .order_by(User.full_name.asc())
+            .all()
+        )
         summaries: list[SocialUserSummary] = []
         for user in users:
             summaries.append(
@@ -404,7 +423,7 @@ class SocialService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot follow yourself.")
 
         target = db.query(User).filter(User.id == target_user_id, User.is_active.is_(True)).first()
-        if not target:
+        if not target or target_user_id in ModerationService.hidden_users(db, viewer_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
         existing = (

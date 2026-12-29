@@ -10,6 +10,7 @@ from app.models.clothing_item import ClothingItem
 from app.models.daily_routine import DailyRoutine
 from app.models.email_ingest_log import EmailIngestLog
 from app.models.listing_interest import ListingInterest
+from app.models.moderation import ContentReport, UserBlock
 from app.models.outfit_feedback import OutfitFeedback
 from app.models.push_token import PushToken
 from app.models.social_post import SocialPost
@@ -80,6 +81,8 @@ class AccountService:
             EmailIngestLog,
         ):
             drop(model, model.user_id == uid)
+        drop(ContentReport, (ContentReport.reporter_id == uid) | (ContentReport.author_id == uid))
+        drop(UserBlock, (UserBlock.blocker_id == uid) | (UserBlock.blocked_id == uid))
         drop(UserFollow, (UserFollow.follower_id == uid) | (UserFollow.following_id == uid))
         drop(User, User.id == uid)
         db.commit()

@@ -13,7 +13,7 @@ import {
 import { THEME, FONTS, SHADOW } from '../../constants/theme';
 import { marketplaceAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
-import { openExternalUrl } from '../../services/openUrl';
+import { openEmail } from '../../services/openUrl';
 import { ReceivedListingInterest } from '../../types';
 
 function formatWhen(iso: string): string {
@@ -40,6 +40,7 @@ export function ListingInterestsSheet({
 
   const load = useCallback(async () => {
     if (!listingId) return;
+    setItems([]);
     setLoading(true);
     try {
       const response = await marketplaceAPI.listingInterests(listingId);
@@ -54,14 +55,6 @@ export function ListingInterestsSheet({
   useEffect(() => {
     if (visible && listingId) load();
   }, [visible, listingId, load]);
-
-  const reply = async (item: ReceivedListingInterest) => {
-    try {
-      await openExternalUrl(item.mailto);
-    } catch (error) {
-      Alert.alert('Error', getApiErrorMessage(error, 'Could not open email.'));
-    }
-  };
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -90,7 +83,7 @@ export function ListingInterestsSheet({
                     <Text style={styles.name}>{item.buyer_name}</Text>
                     <Text style={styles.when}>Interested {formatWhen(item.created_at)}</Text>
                   </View>
-                  <Pressable style={styles.replyBtn} onPress={() => reply(item)}>
+                  <Pressable style={styles.replyBtn} onPress={() => openEmail(item.mailto)}>
                     <Text style={styles.replyText}>Reply</Text>
                   </Pressable>
                 </View>

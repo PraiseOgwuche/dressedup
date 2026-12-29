@@ -3,6 +3,7 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { THEME, FONTS, SHADOW } from '../constants/theme';
 import { mediaUrl } from '../constants/config';
+import { openModerationMenu } from '../services/moderation';
 import { SocialPost } from '../types';
 import { OutfitLookBoard } from './OutfitLookBoard';
 import { FeedOutfitStrip } from './feed/FeedOutfitStrip';
@@ -25,6 +26,8 @@ interface FeedPostCardProps {
   onToggleLike: () => void;
   onOpenComments: () => void;
   onDelete?: () => void;
+  /** The post was reported or its author blocked. */
+  onHidden: () => void;
   likeLoading?: boolean;
 }
 
@@ -33,6 +36,7 @@ export function FeedPostCard({
   onToggleLike,
   onOpenComments,
   onDelete,
+  onHidden,
   likeLoading,
 }: FeedPostCardProps) {
   const firstName = post.user_name?.trim().split(/\s+/)[0] || 'User';
@@ -49,7 +53,16 @@ export function FeedPostCard({
   const hasPhoto = !!post.photo_url;
 
   const handleMenu = () => {
-    if (!post.is_mine || !onDelete) return;
+    if (!post.is_mine) {
+      openModerationMenu({
+        type: 'post',
+        id: post.id,
+        authorId: post.user_id,
+        authorName: post.user_name,
+        onHidden,
+      });
+      return;
+    }
     Alert.alert('Your fit', undefined, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete post', style: 'destructive', onPress: onDelete },
@@ -69,11 +82,15 @@ export function FeedPostCard({
             {post.following_author && !post.is_mine ? ' · Following' : ''}
           </Text>
         </View>
-        {post.is_mine ? (
-          <Pressable onPress={handleMenu} hitSlop={8} style={styles.menuBtn}>
-            <Text style={styles.menuText}>···</Text>
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={handleMenu}
+          hitSlop={12}
+          style={styles.menuBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Post options"
+        >
+          <Text style={styles.menuText}>···</Text>
+        </Pressable>
       </View>
 
       {post.occasion || post.look_name ? (

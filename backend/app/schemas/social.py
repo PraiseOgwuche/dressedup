@@ -74,6 +74,20 @@ class SocialUserSummary(BaseModel):
     is_self: bool = False
 
 
+class ContentReportCreate(BaseModel):
+    target_type: Literal["post", "comment", "listing"]
+    target_id: int
+    reason: Literal["inappropriate", "harassment", "spam", "other"] = "other"
+
+
+class BlockedUser(BaseModel):
+    id: int
+    full_name: str
+
+    class Config:
+        from_attributes = True
+
+
 class SocialFollowResponse(BaseModel):
     following: bool
     follower_count: int

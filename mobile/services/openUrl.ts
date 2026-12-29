@@ -1,5 +1,15 @@
 import * as WebBrowser from 'expo-web-browser';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
+
+/** Starts an email. Without a mail app set up, shows the address so it can still be used. */
+export async function openEmail(mailto: string): Promise<void> {
+  try {
+    await Linking.openURL(mailto);
+  } catch {
+    const address = decodeURIComponent(mailto.replace(/^mailto:/, '').split('?')[0]);
+    Alert.alert('No mail app found', `You can write to them at ${address}`);
+  }
+}
 
 /**
  * Open an external https URL. Uses in-app browser when available; falls back to Linking.

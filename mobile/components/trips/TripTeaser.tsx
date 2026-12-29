@@ -39,6 +39,18 @@ function formatTripDates(trip: TripPlan): string {
   return `${trip.days} day${trip.days === 1 ? '' : 's'}`;
 }
 
+/** The trip under way or starting soonest, else the newest one without dates. */
+export function nextTrip(plans: TripPlan[]): TripPlan | null {
+  const ahead = plans.filter((p) => {
+    const left = daysUntil(p.end_date ?? p.start_date);
+    return !p.is_completed && (left == null || left >= 0);
+  });
+  const dated = ahead
+    .filter((p) => p.start_date)
+    .sort((a, b) => a.start_date!.localeCompare(b.start_date!));
+  return dated[0] ?? ahead[0] ?? null;
+}
+
 export function TripTeaser({ user, compact = false }: Props) {
   const router = useRouter();
   const [upcoming, setUpcoming] = useState<TripPlan | null>(null);
@@ -49,9 +61,7 @@ export function TripTeaser({ user, compact = false }: Props) {
       return;
     }
     try {
-      const plans = await tripsAPI.listPlans();
-      const active = plans.find((p) => !p.is_completed);
-      setUpcoming(active ?? plans[0] ?? null);
+      setUpcoming(nextTrip(await tripsAPI.listPlans()));
     } catch {
       setUpcoming(null);
     }
@@ -79,7 +89,7 @@ export function TripTeaser({ user, compact = false }: Props) {
           <>
             <Text style={styles.title}>{compact ? 'Plan a trip' : 'Planning a trip?'}</Text>
             <Text style={styles.body}>
-              Day-by-day outfits + a deduped suitcase list from your closet.
+              An outfit for each day and one packing list, from your closet.
             </Text>
           </>
         )}

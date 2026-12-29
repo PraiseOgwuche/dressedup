@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -9,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { mediaUrl, TAXONOMY } from '../../constants/config';
 import { THEME, FONTS, SHADOW, utilityTitle } from '../../constants/theme';
@@ -116,6 +118,8 @@ export function ClosetItemDetailSheet({
     setBusy(true);
     try {
       await action();
+    } catch (err) {
+      Alert.alert('Error', getApiErrorMessage(err, 'Could not save that. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -123,7 +127,7 @@ export function ClosetItemDetailSheet({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.container}>
+      <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.content}>
           <Pressable onPress={onClose} style={styles.closeLink}>
             <Text style={styles.closeText}>Close</Text>
@@ -241,7 +245,7 @@ export function ClosetItemDetailSheet({
           </View>
           <Button title="Edit details" onPress={() => onEdit(display)} />
         </ScrollView>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

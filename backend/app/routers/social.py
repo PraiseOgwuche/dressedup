@@ -8,6 +8,8 @@ from app.config import settings
 from app.database import get_db
 from app.models.user import User
 from app.schemas.social import (
+    BlockedUser,
+    ContentReportCreate,
     FeedScope,
     FeedActivityResponse,
     FeedActivitySeenResponse,
@@ -21,6 +23,7 @@ from app.schemas.social import (
     StreakResponse,
 )
 from app.services.feed_activity_service import FeedActivityService
+from app.services.moderation_service import ModerationService
 from app.services.social_service import SocialService
 from app.services.streak_service import StreakService
 from app.utils.dependencies import get_current_user, get_optional_current_user
@@ -164,6 +167,42 @@ def toggle_follow(
     current_user: User = Depends(get_current_user),
 ):
     return SocialService.toggle_follow(db, current_user.id, user_id)
+
+
+@router.post("/reports", status_code=status.HTTP_204_NO_CONTENT)
+def report_content(
+    payload: ContentReportCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Report a post, comment or listing. It disappears for the reporter at once."""
+    ModerationService.report(db, current_user.id, payload.target_type, payload.target_id, payload.reason)
+
+
+@router.get("/blocks", response_model=List[BlockedUser])
+def list_blocks(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return ModerationService.blocked(db, current_user.id)
+
+
+@router.post("/users/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
+def block_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ModerationService.block(db, current_user.id, user_id)
+
+
+@router.delete("/users/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
+def unblock_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ModerationService.unblock(db, current_user.id, user_id)
 
 
 @router.get("/streak", response_model=StreakResponse)

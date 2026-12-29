@@ -756,8 +756,13 @@ export default function ClosetScreen() {
     setImageUrl(item.image_url ?? undefined);
     setThumbnailUrl(item.thumbnail_url ?? undefined);
     setImagePreview(mediaUrl(item.image_url));
+    if (!detailItem) {
+      setIsFormOpen(true);
+      return;
+    }
+    // iOS drops a sheet that opens while another is still sliding away.
     setDetailItem(null);
-    setIsFormOpen(true);
+    setTimeout(() => setIsFormOpen(true), 400);
   };
 
   const handleSave = async () => {

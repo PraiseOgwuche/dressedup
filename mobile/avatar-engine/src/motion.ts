@@ -185,7 +185,6 @@ export class Motion {
     });
 
     const root = body.head('root');
-    const hipL = body.head('upperleg01.L');
     const pelvisQ = new THREE.Quaternion().setFromEuler(plan.pelvisRot);
     let rootY = root.y + sole + heel * 0.9 + plan.pelvis.y;
     for (const f of feet) {

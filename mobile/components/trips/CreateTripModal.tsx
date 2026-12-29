@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +19,7 @@ import { TripPlan } from '../../types';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { ChipSelect } from '../ui/ChipSelect';
+import { DateRangePicker } from '../ui/DateRangePicker';
 
 type Props = {
   visible: boolean;
@@ -64,14 +67,11 @@ export function CreateTripModal({ visible, onClose, onSaved, trip = null }: Prop
       return;
     }
 
-    const hasDates = startDate.trim() && endDate.trim();
+    const hasDates = Boolean(startDate && endDate);
     const parsedDays = Number(days);
 
-    if (!hasDates && (Number.isNaN(parsedDays) || parsedDays < 1)) {
-      Alert.alert(
-        'Add dates or days',
-        'Use start & end dates (YYYY-MM-DD) or enter how many days you are away.',
-      );
+    if (!hasDates && !(Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 60)) {
+      Alert.alert('How long is the trip?', 'Pick your dates, or enter between 1 and 60 days.');
       return;
     }
 
@@ -80,7 +80,7 @@ export function CreateTripModal({ visible, onClose, onSaved, trip = null }: Prop
       weather_tag: weatherTag || null,
       notes: notes.trim() || null,
       ...(hasDates
-        ? { start_date: startDate.trim(), end_date: endDate.trim() }
+        ? { start_date: startDate, end_date: endDate }
         : { days: parsedDays, start_date: null, end_date: null }),
     };
 
@@ -94,7 +94,7 @@ export function CreateTripModal({ visible, onClose, onSaved, trip = null }: Prop
           weather_tag: weatherTag || undefined,
           notes: notes.trim() || undefined,
           ...(hasDates
-            ? { start_date: startDate.trim(), end_date: endDate.trim() }
+            ? { start_date: startDate, end_date: endDate }
             : { days: parsedDays }),
         });
       }
@@ -111,16 +111,25 @@ export function CreateTripModal({ visible, onClose, onSaved, trip = null }: Prop
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
-      <View style={styles.container}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={handleClose}
+    >
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 48 : 0}
+      >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Pressable onPress={handleClose} style={styles.closeLink}>
             <Text style={styles.closeText}>Cancel</Text>
           </Pressable>
           <Text style={styles.title}>{editing ? 'Edit trip' : 'Plan a trip'}</Text>
           <Text style={styles.subtitle}>
-            We build a day-by-day outfit plan from your closet and dedupe your suitcase list.
-            Add dates for live weather.
+            We plan an outfit for each day from your closet, then make one packing list. Add dates to
+            use the real forecast.
           </Text>
 
           <Input
@@ -129,27 +138,25 @@ export function CreateTripModal({ visible, onClose, onSaved, trip = null }: Prop
             onChangeText={setDestination}
             placeholder="Lisbon, Portugal"
           />
-          <Input
-            label="Start date"
-            value={startDate}
-            onChangeText={setStartDate}
-            placeholder="2026-08-01"
-            autoCapitalize="none"
+          <Text style={styles.sectionLabel}>Dates</Text>
+          <DateRangePicker
+            key={`${visible}-${trip?.id ?? 'new'}`}
+            start={startDate}
+            end={endDate}
+            onChange={(start, end) => {
+              setStartDate(start);
+              setEndDate(end);
+            }}
           />
-          <Input
-            label="End date"
-            value={endDate}
-            onChangeText={setEndDate}
-            placeholder="2026-08-05"
-            autoCapitalize="none"
-          />
-          <Input
-            label="Days (if no dates)"
-            value={days}
-            onChangeText={setDays}
-            keyboardType="number-pad"
-            placeholder="3"
-          />
+          {!startDate ? (
+            <Input
+              label="No dates yet? How many days"
+              value={days}
+              onChangeText={setDays}
+              keyboardType="number-pad"
+              placeholder="3"
+            />
+          ) : null}
 
           <Text style={styles.sectionLabel}>Fallback weather (optional)</Text>
           <Text style={styles.hint}>Used if we cannot fetch a forecast for your dates.</Text>
@@ -175,7 +182,7 @@ export function CreateTripModal({ visible, onClose, onSaved, trip = null }: Prop
             onPress={handleSubmit}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: '600', color: THEME.utility.text },
   barList: { gap: 8 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  barLabel: { width: 72, fontSize: 12, color: THEME.utility.text },
+  barLabel: { width: 76, fontSize: 12, color: THEME.utility.text, textTransform: 'capitalize' },
   barTrack: {
     flex: 1,
     height: 8,
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: THEME.brand.accent,
   },
-  barValue: { width: 20, fontSize: 12, fontWeight: '700', color: THEME.utility.textMuted, textAlign: 'right' },
+  barValue: { width: 32, fontSize: 12, fontWeight: '700', color: THEME.utility.textMuted, textAlign: 'right' },
   activityRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   activityPill: {
     flex: 1,

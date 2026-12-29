@@ -5,7 +5,7 @@ import { mediaUrl } from '../../constants/config';
 import { THEME, FONTS, SHADOW } from '../../constants/theme';
 import { marketplaceAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
-import { openExternalUrl } from '../../services/openUrl';
+import { openEmail } from '../../services/openUrl';
 import { MyListingInterest } from '../../types';
 
 type Props = {
@@ -26,8 +26,8 @@ export function MyInterestCard({ interest, onChanged }: Props) {
   const contactAgain = async () => {
     try {
       const result = await marketplaceAPI.interest(listing.id);
-      await openExternalUrl(result.mailto);
       onChanged?.();
+      await openEmail(result.mailto);
     } catch (error) {
       Alert.alert('Error', getApiErrorMessage(error, 'Could not contact seller.'));
     }

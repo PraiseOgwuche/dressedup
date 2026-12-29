@@ -109,7 +109,6 @@ export class Garment {
 /** Lays the sewn shape flat again so the photo can be matched to it. */
 class Unwrap {
   private readonly halfByRow = new Map<number, { f: number; b: number }>();
-  private readonly legHalf = new Map<string, number>();
   private readonly axisZ: (y: number) => number;
   private readonly top: number;
   private readonly bottom: number;

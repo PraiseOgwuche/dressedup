@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -42,6 +42,9 @@ export function ShopOutfitPreviewModal({ product, visible, onClose }: Props) {
   const outfits = product?.sample_outfits ?? [];
   const [index, setIndex] = useState(0);
 
+  // Start each product at its first look; the last one may have had more.
+  useEffect(() => setIndex(0), [product]);
+
   const active = outfits[index];
 
   const slots = useMemo(() => {
@@ -51,7 +54,7 @@ export function ShopOutfitPreviewModal({ product, visible, onClose }: Props) {
       { key: 'bottom' as const, label: active.bottom?.is_shop_pick ? 'Shop pick' : 'Bottom', item: toClosetItem(active.bottom) },
       { key: 'shoes' as const, label: active.shoes?.is_shop_pick ? 'Shop pick' : 'Shoes', item: toClosetItem(active.shoes) },
       ...(active.outerwear
-        ? [{ key: 'outerwear' as const, label: 'Shop pick', item: toClosetItem(active.outerwear) }]
+        ? [{ key: 'outerwear' as const, label: active.outerwear.is_shop_pick ? 'Shop pick' : 'Layer', item: toClosetItem(active.outerwear) }]
         : []),
     ];
   }, [active]);
@@ -92,6 +95,9 @@ export function ShopOutfitPreviewModal({ product, visible, onClose }: Props) {
                     key={`${outfit.score}-${i}`}
                     style={[styles.dot, i === index && styles.dotActive]}
                     onPress={() => setIndex(i)}
+                    hitSlop={{ top: 16, bottom: 16, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Look ${i + 1}`}
                   />
                 ))}
               </View>

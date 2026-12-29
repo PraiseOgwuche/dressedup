@@ -16,6 +16,7 @@ import {
 import { THEME, SHADOW, utilityTitle } from '../../constants/theme';
 import { socialAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
+import { openModerationMenu } from '../../services/moderation';
 import { SocialComment, SocialPost } from '../../types';
 import { Button } from '../ui/Button';
 
@@ -45,26 +46,36 @@ export function PostCommentsModal({ visible, post, onClose, onCommentsChange }: 
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState('');
 
+  // Keyed on the id: the count below changes the post, and reloading on that
+  // would loop and wipe what's being typed.
+  const postId = post?.id;
+
+  const showComments = useCallback(
+    (rows: SocialComment[]) => {
+      setComments(rows);
+      if (postId) onCommentsChange(postId, rows.length);
+    },
+    [postId, onCommentsChange],
+  );
+
   const loadComments = useCallback(async () => {
-    if (!post) return;
+    if (!postId) return;
     setLoading(true);
     try {
-      const rows = await socialAPI.listComments(post.id);
-      setComments(rows);
-      onCommentsChange(post.id, rows.length);
+      showComments(await socialAPI.listComments(postId));
     } catch (error) {
       Alert.alert('Error', getApiErrorMessage(error, 'Could not load comments.'));
     } finally {
       setLoading(false);
     }
-  }, [post, onCommentsChange]);
+  }, [postId, showComments]);
 
   useEffect(() => {
-    if (visible && post) {
-      setDraft('');
-      loadComments();
-    }
-  }, [visible, post, loadComments]);
+    if (!visible || !postId) return;
+    setDraft('');
+    setComments([]);
+    loadComments();
+  }, [visible, postId, loadComments]);
 
   const handleSend = async () => {
     const body = draft.trim();
@@ -72,11 +83,7 @@ export function PostCommentsModal({ visible, post, onClose, onCommentsChange }: 
     setSending(true);
     try {
       const created = await socialAPI.addComment(post.id, body);
-      setComments((current) => {
-        const next = [...current, created];
-        onCommentsChange(post.id, next.length);
-        return next;
-      });
+      showComments([...comments, created]);
       setDraft('');
     } catch (error) {
       Alert.alert('Error', getApiErrorMessage(error, 'Could not post comment.'));
@@ -95,17 +102,27 @@ export function PostCommentsModal({ visible, post, onClose, onCommentsChange }: 
           if (!post) return;
           try {
             await socialAPI.deleteComment(comment.id);
-            setComments((current) => {
-              const next = current.filter((c) => c.id !== comment.id);
-              onCommentsChange(post.id, next.length);
-              return next;
-            });
+            showComments(comments.filter((c) => c.id !== comment.id));
           } catch (error) {
             Alert.alert('Error', getApiErrorMessage(error, 'Could not delete comment.'));
           }
         },
       },
     ]);
+  };
+
+  const openMenu = (comment: SocialComment) => {
+    if (comment.is_mine) {
+      handleDelete(comment);
+      return;
+    }
+    openModerationMenu({
+      type: 'comment',
+      id: comment.id,
+      authorId: comment.user_id,
+      authorName: comment.user_name,
+      onHidden: () => showComments(comments.filter((c) => c.id !== comment.id)),
+    });
   };
 
   if (!post) return null;
@@ -134,10 +151,7 @@ export function PostCommentsModal({ visible, post, onClose, onCommentsChange }: 
                   <Text style={styles.empty}>Be the first to comment on this fit.</Text>
                 }
                 renderItem={({ item }) => (
-                  <Pressable
-                    style={styles.commentRow}
-                    onLongPress={item.is_mine ? () => handleDelete(item) : undefined}
-                  >
+                  <View style={styles.commentRow}>
                     <View style={styles.commentAvatar}>
                       <Text style={styles.commentAvatarText}>
                         {item.user_name.charAt(0).toUpperCase()}
@@ -150,7 +164,15 @@ export function PostCommentsModal({ visible, post, onClose, onCommentsChange }: 
                       </View>
                       <Text style={styles.commentText}>{item.body}</Text>
                     </View>
-                  </Pressable>
+                    <Pressable
+                      onPress={() => openMenu(item)}
+                      hitSlop={12}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.is_mine ? 'Delete comment' : 'Comment options'}
+                    >
+                      <Text style={styles.commentMenu}>{item.is_mine ? 'Delete' : '···'}</Text>
+                    </Pressable>
+                  </View>
                 )}
               />
             )}
@@ -162,6 +184,7 @@ export function PostCommentsModal({ visible, post, onClose, onCommentsChange }: 
                 placeholderTextColor={THEME.utility.textMuted}
                 value={draft}
                 onChangeText={setDraft}
+                maxLength={400}
                 multiline
               />
               <Button title="Post" loading={sending} onPress={handleSend} style={styles.postBtn} />
@@ -220,6 +243,7 @@ const styles = StyleSheet.create({
   commentName: { fontSize: 13, fontWeight: '700', color: THEME.utility.text },
   commentWhen: { fontSize: 11, color: THEME.utility.textMuted },
   commentText: { marginTop: 4, fontSize: 14, lineHeight: 20, color: THEME.utility.text },
+  commentMenu: { fontSize: 12, fontWeight: '600', color: THEME.utility.textMuted },
   composer: { flexDirection: 'row', gap: 10, alignItems: 'flex-end', marginTop: 12, marginBottom: 10 },
   input: {
     flex: 1,

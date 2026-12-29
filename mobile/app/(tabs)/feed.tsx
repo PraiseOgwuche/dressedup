@@ -104,14 +104,11 @@ export default function FeedScreen() {
     ]);
   };
 
-  const handleCommentsChange = (postId: number, count: number) => {
+  const handleCommentsChange = useCallback((postId: number, count: number) => {
     setPosts((current) =>
       current.map((post) => (post.id === postId ? { ...post, comments_count: count } : post)),
     );
-    setCommentsPost((current) =>
-      current && current.id === postId ? { ...current, comments_count: count } : current,
-    );
-  };
+  }, []);
 
   const openActivity = async () => {
     setActivityOpen(true);
@@ -123,6 +120,8 @@ export default function FeedScreen() {
 
   const openPostFromActivity = async (postId: number) => {
     setActivityOpen(false);
+    // iOS drops a sheet that opens while another is still sliding away.
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const fromFeed = posts.find((post) => post.id === postId);
     if (fromFeed) {
       setCommentsPost(fromFeed);
@@ -227,6 +226,7 @@ export default function FeedScreen() {
             onToggleLike={() => toggleLike(item.id)}
             onOpenComments={() => setCommentsPost(item)}
             onDelete={item.is_mine ? () => handleDelete(item) : undefined}
+            onHidden={loadFeed}
           />
         )}
       />
@@ -237,7 +237,13 @@ export default function FeedScreen() {
         onClose={() => setCommentsPost(null)}
         onCommentsChange={handleCommentsChange}
       />
-      <DiscoverPeopleModal visible={discoverOpen} onClose={() => setDiscoverOpen(false)} />
+      <DiscoverPeopleModal
+        visible={discoverOpen}
+        onClose={() => {
+          setDiscoverOpen(false);
+          loadFeed();
+        }}
+      />
       <FeedActivitySheet
         visible={activityOpen}
         items={activityItems}

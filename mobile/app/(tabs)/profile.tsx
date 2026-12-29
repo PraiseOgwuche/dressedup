@@ -22,7 +22,7 @@ import { useRoutineStore } from '../../store/routineStore';
 import { notificationsAPI, emailIngestAPI, socialAPI, styleAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
 import { getDeviceTimezone, registerPushWithBackend } from '../../services/pushNotifications';
-import { EmailIngestLog, EmailIngestSettings, hasPremiumAccess, StreakStats, StyleProfile } from '../../types';
+import { BlockedUser, EmailIngestLog, EmailIngestSettings, hasPremiumAccess, StreakStats, StyleProfile } from '../../types';
 import { StreakCard } from '../../components/StreakBadge';
 import { StyleProfileCard } from '../../components/profile/StyleProfileCard';
 import { AvatarEditorModal } from '../../components/avatar/AvatarEditorModal';
@@ -62,6 +62,7 @@ export default function ProfileScreen() {
   const [streak, setStreak] = useState<StreakStats | null>(null);
   const [styleProfile, setStyleProfile] = useState<StyleProfile | null>(null);
   const [styleProfileLoading, setStyleProfileLoading] = useState(false);
+  const [blocked, setBlocked] = useState<BlockedUser[]>([]);
   const deviceTimezone = getDeviceTimezone();
 
   const loadStyleProfile = useCallback(async () => {
@@ -99,14 +100,32 @@ export default function ProfileScreen() {
     }
   }, [deviceTimezone]);
 
+  const loadBlocked = useCallback(async () => {
+    try {
+      setBlocked(await socialAPI.listBlocked());
+    } catch {
+      setBlocked([]);
+    }
+  }, []);
+
+  const handleUnblock = async (person: BlockedUser) => {
+    try {
+      await socialAPI.unblockUser(person.id);
+      setBlocked((current) => current.filter((p) => p.id !== person.id));
+    } catch (error) {
+      Alert.alert('Error', getApiErrorMessage(error, 'Could not unblock them.'));
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
+      loadBlocked();
       fetchRoutine();
       loadEmailIngest();
       loadStreak();
       loadStyleProfile();
       refreshBiometricState();
-    }, [fetchRoutine, loadEmailIngest, loadStreak, loadStyleProfile, refreshBiometricState]),
+    }, [loadBlocked, fetchRoutine, loadEmailIngest, loadStreak, loadStyleProfile, refreshBiometricState]),
   );
 
   useEffect(() => {
@@ -431,7 +450,7 @@ export default function ProfileScreen() {
             <Text style={styles.cardTitle}>Trip planner</Text>
             <Text style={styles.cardHint}>
               {hasPremiumAccess(user)
-                ? 'Day-by-day outfits and a deduped suitcase list — now on the Trips tab.'
+                ? 'An outfit for each day and one packing list, from your closet.'
                 : 'Premium feature — open Trips to learn more.'}
             </Text>
           </View>
@@ -454,6 +473,20 @@ export default function ProfileScreen() {
                 onValueChange={handleBiometricToggle}
               />
             </View>
+          </View>
+        ) : null}
+
+        {blocked.length > 0 ? (
+          <View style={styles.securityCard}>
+            <Text style={styles.cardTitle}>Blocked people</Text>
+            {blocked.map((person) => (
+              <View key={person.id} style={styles.blockedRow}>
+                <Text style={styles.switchLabel}>{person.full_name}</Text>
+                <Pressable onPress={() => handleUnblock(person)} hitSlop={10} accessibilityRole="button">
+                  <Text style={styles.unblock}>Unblock</Text>
+                </Pressable>
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -567,6 +600,13 @@ const styles = StyleSheet.create({
   switchCopy: { flex: 1, marginRight: 12 },
   switchLabel: { fontSize: 14, fontWeight: '600', color: COLORS.text },
   switchHint: { fontSize: 11, color: COLORS.textLight, marginTop: 2 },
+  blockedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  unblock: { fontSize: 14, fontWeight: '700', color: THEME.brand.ink },
   sendPlanBtn: { marginTop: 10 },
   deleteAccount: { minHeight: 44, marginTop: 8, justifyContent: 'center' },
   deleteAccountText: { fontSize: 14, fontWeight: '600', color: THEME.shared.error },

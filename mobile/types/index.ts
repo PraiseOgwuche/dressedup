@@ -413,6 +413,14 @@ export interface SocialUserSummary {
   is_self: boolean;
 }
 
+export type ReportTarget = 'post' | 'comment' | 'listing';
+export type ReportReason = 'inappropriate' | 'harassment' | 'spam' | 'other';
+
+export interface BlockedUser {
+  id: number;
+  full_name: string;
+}
+
 export interface SocialFollowResult {
   following: boolean;
   follower_count: number;

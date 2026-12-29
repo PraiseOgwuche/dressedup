@@ -5,7 +5,8 @@ import { mediaUrl } from '../../constants/config';
 import { THEME, FONTS, SHADOW } from '../../constants/theme';
 import { marketplaceAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
-import { openExternalUrl } from '../../services/openUrl';
+import { openModerationMenu } from '../../services/moderation';
+import { openEmail } from '../../services/openUrl';
 import { ClosetListing } from '../../types';
 
 type Props = {
@@ -26,8 +27,8 @@ export function MarketplaceListingCard({ listing, onChanged, onViewInterests }: 
   const contactSeller = async () => {
     try {
       const result = await marketplaceAPI.interest(listing.id);
-      await openExternalUrl(result.mailto);
       onChanged?.();
+      await openEmail(result.mailto);
     } catch (error) {
       Alert.alert('Error', getApiErrorMessage(error, 'Could not start contact.'));
     }
@@ -87,7 +88,27 @@ export function MarketplaceListingCard({ listing, onChanged, onViewInterests }: 
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.title}>{listing.title}</Text>
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, styles.titleText]}>{listing.title}</Text>
+          {!listing.is_mine ? (
+            <Pressable
+              onPress={() =>
+                openModerationMenu({
+                  type: 'listing',
+                  id: listing.id,
+                  authorId: listing.user_id,
+                  authorName: listing.seller_name,
+                  onHidden: () => onChanged?.(),
+                })
+              }
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Listing options"
+            >
+              <Text style={styles.menu}>···</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={styles.meta}>
           {listing.seller_name} · {listing.condition.replace('_', ' ')} · {listing.item.category}
         </Text>
@@ -177,6 +198,9 @@ const styles = StyleSheet.create({
   },
   priceText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   body: { padding: 14, gap: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  titleText: { flex: 1 },
+  menu: { fontSize: 20, lineHeight: 20, fontWeight: '700', color: THEME.utility.textMuted },
   title: {
     fontFamily: FONTS.sans,
     fontSize: 16,

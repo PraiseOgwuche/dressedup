@@ -24,6 +24,9 @@ import {
   SocialComment,
   SocialUserSummary,
   SocialFollowResult,
+  BlockedUser,
+  ReportReason,
+  ReportTarget,
   FeedScope,
   StreakStats,
   FeedActivityResponse,
@@ -493,6 +496,19 @@ export const socialAPI = {
   toggleFollow: async (userId: number): Promise<SocialFollowResult> => {
     const response = await api.post<SocialFollowResult>(`/social/users/${userId}/follow`);
     return response.data;
+  },
+  report: async (target_type: ReportTarget, target_id: number, reason: ReportReason): Promise<void> => {
+    await api.post('/social/reports', { target_type, target_id, reason });
+  },
+  listBlocked: async (): Promise<BlockedUser[]> => {
+    const response = await api.get<BlockedUser[]>('/social/blocks');
+    return response.data;
+  },
+  blockUser: async (userId: number): Promise<void> => {
+    await api.post(`/social/users/${userId}/block`);
+  },
+  unblockUser: async (userId: number): Promise<void> => {
+    await api.delete(`/social/users/${userId}/block`);
   },
   getStreak: async (timezone?: string): Promise<StreakStats> => {
     const response = await api.get<StreakStats>('/social/streak', {
