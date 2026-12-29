@@ -25,14 +25,16 @@ import { getDeviceTimezone, registerPushWithBackend } from '../../services/pushN
 import { EmailIngestLog, EmailIngestSettings, hasPremiumAccess, StreakStats, StyleProfile } from '../../types';
 import { StreakCard } from '../../components/StreakBadge';
 import { StyleProfileCard } from '../../components/profile/StyleProfileCard';
-import { AvatarCreatorModal } from '../../components/avatar/AvatarCreatorModal';
+import { AvatarEditorModal } from '../../components/avatar/AvatarEditorModal';
+import { resolveAvatar } from '../../constants/avatar';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const {
     user,
     logout,
-    updateAvatarUrl,
+    updateProfile,
+    deleteAccount,
     biometricAvailable,
     biometricUnlockEnabled,
     biometricLabel,
@@ -42,8 +44,8 @@ export default function ProfileScreen() {
   } = useAuthStore();
   const { items, fetchItems } = useClosetStore();
   const { routine, fetchRoutine, saveRoutine, sendMyPlan, saving, loading } = useRoutineStore();
-  const [avatarCreatorOpen, setAvatarCreatorOpen] = useState(false);
-  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [togglingBiometric, setTogglingBiometric] = useState(false);
 
   const [wakeTime, setWakeTime] = useState('07:00');
@@ -139,8 +141,7 @@ export default function ProfileScreen() {
         } catch (error: any) {
           Alert.alert(
             'Routine saved',
-            error?.message ||
-              'Push needs a dev build (not Expo Go). Run `npx eas build --profile development` in mobile/.',
+            error?.message || 'Notifications could not be turned on. Check they are allowed in Settings.',
           );
           return;
         }
@@ -162,7 +163,7 @@ export default function ProfileScreen() {
     } catch (error: any) {
       Alert.alert(
         'Test failed',
-        error?.message || 'Register push in a dev build first, then try again.',
+        error?.message || 'Check notifications are allowed in Settings, then try again.',
       );
     } finally {
       setTestingPush(false);
@@ -190,6 +191,31 @@ export default function ProfileScreen() {
           onPress: async () => {
             await logout();
             router.replace('/(auth)/login');
+          },
+        },
+      ],
+    );
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your closet, photos, posts, trips and listings. It cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete everything',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteAccount();
+              router.replace('/(auth)/login');
+            } catch (error) {
+              Alert.alert('Could not delete your account', getApiErrorMessage(error, 'Please try again.'));
+            } finally {
+              setDeleting(false);
+            }
           },
         },
       ],
@@ -264,31 +290,9 @@ export default function ProfileScreen() {
         </Text>
 
         <View style={styles.avatarActions}>
-          <Button
-            title="About 3D avatar"
-            onPress={() => setAvatarCreatorOpen(true)}
-            style={styles.avatarBtn}
-          />
-          {user?.avatar_url ? (
-            <Button
-              title="Clear saved avatar URL"
-              variant="outline"
-              onPress={async () => {
-                try {
-                  setSavingAvatar(true);
-                  await updateAvatarUrl(null);
-                } catch (error) {
-                  Alert.alert('Could not reset avatar', getApiErrorMessage(error, 'Try again.'));
-                } finally {
-                  setSavingAvatar(false);
-                }
-              }}
-              loading={savingAvatar}
-              style={styles.avatarBtn}
-            />
-          ) : null}
+          <Button title="Edit my avatar" onPress={() => setAvatarEditorOpen(true)} style={styles.avatarBtn} />
           <Text style={styles.avatarHint}>
-            Personalized avatars are temporarily unavailable. Today uses the classic mannequin.
+            Skin tone, hair, eyes and body shape. Your avatar wears your looks on Today.
           </Text>
         </View>
 
@@ -342,7 +346,7 @@ export default function ProfileScreen() {
             </View>
           ) : null}
           <Button
-            title="Test with receipt photo"
+            title="Import a receipt photo"
             variant="outline"
             loading={simulatingEmail}
             onPress={handleSimulateEmailImport}
@@ -353,8 +357,7 @@ export default function ProfileScreen() {
         <View style={styles.routineCard}>
           <Text style={styles.cardTitle}>Daily routine</Text>
           <Text style={styles.cardHint}>
-            Morning push uses your wake time in timezone {deviceTimezone}. Requires a dev build
-            (not Expo Go) — free via EAS.
+            Tell us your usual week and we&apos;ll have an outfit ready when you wake up ({deviceTimezone} time).
           </Text>
 
           <View style={styles.switchRow}>
@@ -401,7 +404,7 @@ export default function ProfileScreen() {
             <View style={styles.switchCopy}>
               <Text style={styles.switchLabel}>Morning notifications</Text>
               <Text style={styles.switchHint}>
-                Push at wake time with today&apos;s outfit. Dev build required.
+                Today&apos;s outfit, sent when you wake up.
               </Text>
             </View>
             <Switch value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
@@ -455,23 +458,22 @@ export default function ProfileScreen() {
         ) : null}
 
         <Button title="Log Out" onPress={handleLogout} variant="outline" style={styles.logoutButton} />
+        <Pressable
+          onPress={handleDeleteAccount}
+          disabled={deleting}
+          style={styles.deleteAccount}
+          accessibilityRole="button"
+        >
+          <Text style={styles.deleteAccountText}>{deleting ? 'Deleting your account…' : 'Delete account'}</Text>
+        </Pressable>
       </ScrollView>
 
-      <AvatarCreatorModal
-        visible={avatarCreatorOpen}
-        onClose={() => setAvatarCreatorOpen(false)}
-        onExported={async (url) => {
-          setAvatarCreatorOpen(false);
-          try {
-            setSavingAvatar(true);
-            await updateAvatarUrl(url);
-            Alert.alert('Avatar saved', 'Your new look will show on the Today tab.');
-          } catch (error) {
-            Alert.alert('Could not save avatar', getApiErrorMessage(error, 'Try again.'));
-          } finally {
-            setSavingAvatar(false);
-          }
-        }}
+      <AvatarEditorModal
+        visible={avatarEditorOpen}
+        avatar={resolveAvatar(user?.avatar_config)}
+        outfit={{}}
+        onClose={() => setAvatarEditorOpen(false)}
+        onSave={(avatar) => updateProfile({ avatar_config: avatar })}
       />
     </SafeAreaView>
   );
@@ -566,6 +568,8 @@ const styles = StyleSheet.create({
   switchLabel: { fontSize: 14, fontWeight: '600', color: COLORS.text },
   switchHint: { fontSize: 11, color: COLORS.textLight, marginTop: 2 },
   sendPlanBtn: { marginTop: 10 },
+  deleteAccount: { minHeight: 44, marginTop: 8, justifyContent: 'center' },
+  deleteAccountText: { fontSize: 14, fontWeight: '600', color: THEME.shared.error },
   logoutButton: { width: '100%', marginTop: 8 },
   tripLinkCard: {
     width: '100%',

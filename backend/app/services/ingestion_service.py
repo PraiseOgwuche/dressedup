@@ -4,7 +4,7 @@ from typing import List, Optional, Tuple
 
 from app.config import settings
 from app.schemas.ingestion import BatchIngestEntry, IngestResult, MultiIngestEntry, MultiIngestResult, ReceiptIngestResult
-from app.services.image_processing import crop_normalized, remove_background
+from app.services.image_processing import crop_normalized, normalize_photo, remove_background
 from app.services.storage import get_storage_provider
 from app.services.vision import get_vision_provider
 
@@ -35,6 +35,7 @@ class IngestionService:
         label_bytes: Optional[bytes] = None,
     ) -> IngestResult:
         storage = get_storage_provider()
+        garment_bytes, garment_ext = normalize_photo(garment_bytes)
         image_url = storage.save(garment_bytes, ext=garment_ext, subdir="items")
         thumbnail_url = IngestionService._save_cutout(garment_bytes, storage, image_url)
 
@@ -51,9 +52,20 @@ class IngestionService:
         garment_ext: str,
         label_bytes: Optional[bytes] = None,
     ) -> MultiIngestResult:
-        storage = get_storage_provider()
-        source_image_url = storage.save(garment_bytes, ext=garment_ext, subdir="items")
+        garment_bytes, garment_ext = normalize_photo(garment_bytes)
+        source_image_url = get_storage_provider().save(garment_bytes, ext=garment_ext, subdir="items")
+        entries = IngestionService.split_photo(garment_bytes, garment_ext, source_image_url, label_bytes)
+        return MultiIngestResult(source_image_url=source_image_url, entries=entries)
 
+    @staticmethod
+    def split_photo(
+        garment_bytes: bytes,
+        garment_ext: str,
+        source_image_url: str,
+        label_bytes: Optional[bytes] = None,
+    ) -> List[MultiIngestEntry]:
+        """Every garment in an already stored photo, each cropped and cut out."""
+        storage = get_storage_provider()
         try:
             drafts = get_vision_provider().extract_multi_attributes(
                 garment_image=garment_bytes,
@@ -99,7 +111,7 @@ class IngestionService:
                 )
             )
 
-        return MultiIngestResult(source_image_url=source_image_url, entries=entries)
+        return entries
 
     @staticmethod
     def ingest_many(payloads: List[BatchPayload]) -> List[BatchIngestEntry]:

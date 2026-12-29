@@ -12,7 +12,12 @@ type Command =
   | { type: 'motion'; mode: MotionMode }
   | { type: 'turn'; speed: number }
   | { type: 'pause'; paused: boolean }
-  | { type: 'snapshot'; id: string };
+  | { type: 'snapshot'; id: string }
+  // Touches are handled by the app, so a vertical swipe can still scroll its page.
+  | { type: 'drag'; dx: number; dy: number }
+  | { type: 'pinch'; by: number }
+  | { type: 'release' }
+  | { type: 'zoom'; at: number };
 
 type Host = { ReactNativeWebView?: { postMessage: (m: string) => void } };
 const post = (m: unknown) => (window as unknown as Host).ReactNativeWebView?.postMessage(JSON.stringify(m));
@@ -55,8 +60,19 @@ async function handle(c: Command): Promise<void> {
   }
 }
 
+/** Finger movements skip the queue: they must not wait for clothes to be sewn. */
+function gesture(c: Command): boolean {
+  if (c.type === 'drag') stage.drag(c.dx, c.dy);
+  else if (c.type === 'pinch') stage.pinch(c.by);
+  else if (c.type === 'release') stage.release();
+  else if (c.type === 'zoom') stage.toggleZoom(c.at);
+  else return false;
+  return true;
+}
+
 const api = {
   receive(c: Command) {
+    if (gesture(c)) return queue;
     queue = queue.then(() => handle(c)).catch((e) => post({ type: 'error', message: String(e) }));
     return queue;
   },

@@ -50,7 +50,7 @@ def test_weatherkit_not_configured(mock_settings):
 
 
 @patch("app.services.weather.weatherkit._build_weatherkit_jwt", return_value="token")
-@patch("app.services.weather.weatherkit.geocode_destination", return_value=(48.85, 2.35, "Paris, France"))
+@patch("app.services.weather.weatherkit.geocode_place", return_value=(48.85, 2.35, "Paris, France", "Europe/Paris"))
 @patch("app.services.weather.weatherkit.httpx.Client")
 @patch("app.services.weather.weatherkit.settings")
 def test_weatherkit_forecast_parsing(mock_settings, mock_client_cls, _geo, _jwt):

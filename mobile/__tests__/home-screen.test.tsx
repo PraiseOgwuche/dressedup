@@ -38,12 +38,6 @@ jest.mock('../store/routineStore', () => ({
   }),
 }));
 
-jest.mock('../constants/avatar', () => ({
-  AVATAR_3D_ENABLED: false,
-  AVATAR_SPIN_SPEED: 0.45,
-  AVATAR_VIEWPORT_HEIGHT: 300,
-}));
-
 jest.mock('../services/api', () => ({
   outfitAPI: {
     getSuggestion: jest.fn().mockResolvedValue({
@@ -70,7 +64,7 @@ describe('HomeScreen', () => {
   it('renders generator and greeting', () => {
     const { getByText } = render(<HomeScreen />);
     expect(getByText('MYCLOSETPAL')).toBeTruthy();
-    expect(getByText(/Good morning, Test/)).toBeTruthy();
+    expect(getByText(/Good (morning|afternoon|evening), Test/)).toBeTruthy();
     expect(getByText("Today's look")).toBeTruthy();
   });
 });

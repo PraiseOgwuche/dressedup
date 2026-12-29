@@ -13,6 +13,8 @@ os.environ.setdefault("VISION_PROVIDER", "stub")
 os.environ.setdefault("OUTFIT_EMBEDDINGS_ENABLED", "false")
 os.environ.setdefault("EMBEDDING_PROVIDER", "stub")
 os.environ.setdefault("ANTHROPIC_API_KEY", "")
+# Tests run the import queue themselves so results are deterministic.
+os.environ.setdefault("IMPORT_WORKERS", "0")
 os.environ.setdefault("NOTIFICATION_SCHEDULER_ENABLED", "false")
 
 import pytest
@@ -25,8 +27,12 @@ from app.database import Base, get_db
 from app.main import app
 
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
-engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+# Point TEST_DATABASE_URL at an empty Postgres to run the suite as production does.
+SQLALCHEMY_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test.db")
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False} if SQLALCHEMY_DATABASE_URL.startswith("sqlite") else {},
+)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

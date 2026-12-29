@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -8,14 +8,16 @@ import {
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { THEME, FONTS, SHADOW } from '../constants/theme';
 import { mediaUrl } from '../constants/config';
-import { AVATAR_3D_ENABLED } from '../constants/avatar';
+import { resolveAvatar } from '../constants/avatar';
 import { ClosetItem } from '../types';
 import { Button } from './ui/Button';
 import { OutfitSlotKey } from './OutfitCard';
 import { OutfitLookBoard } from './OutfitLookBoard';
-import { OutfitAvatarViewer } from './avatar/OutfitAvatarViewer';
+import { AvatarEditorModal } from './avatar/AvatarEditorModal';
+import { AvatarStage, AvatarStageHandle } from './avatar/AvatarStage';
 import { useAuthStore } from '../store/authStore';
 
 interface OutfitHeroProps {
@@ -34,6 +36,8 @@ interface OutfitHeroProps {
   onShuffle?: () => void;
   onWore?: () => void;
   woreLoading?: boolean;
+  /** Already logged today. */
+  worn?: boolean;
   onLike?: () => void;
   onDislike?: () => void;
   feedbackLoading?: boolean;
@@ -41,50 +45,12 @@ interface OutfitHeroProps {
   swappingSlot?: OutfitSlotKey | null;
 }
 
-const SLOT_FALLBACK: Record<string, string> = {
-  top: '#6B7686',
-  bottom: '#3E4A5A',
-  shoes: '#2A2E35',
-  outerwear: '#54606E',
+export type OutfitHeroHandle = {
+  /** A picture of the avatar in this look, or null when it isn't on screen. */
+  snapshot: () => Promise<string | null>;
 };
 
-/** Named closet colors → hex when color_hex is missing. */
-const NAMED_COLORS: Record<string, string> = {
-  black: '#1A1A1A',
-  white: '#F2F0EA',
-  grey: '#8A8580',
-  gray: '#8A8580',
-  charcoal: '#3A3A3A',
-  navy: '#1F2A44',
-  blue: '#3B5BDB',
-  red: '#B33A2B',
-  rust: '#A14A32',
-  orange: '#C56A2B',
-  yellow: '#D4A017',
-  green: '#3E6B4F',
-  olive: '#6B6E3F',
-  beige: '#C8B89A',
-  tan: '#B8956A',
-  brown: '#6B4A32',
-  cream: '#F0E6D2',
-  pink: '#D4899A',
-  purple: '#6B4C7A',
-  khaki: '#B5A67A',
-};
-
-function fabricColor(item?: ClosetItem | null, fallback = '#888888'): string {
-  if (!item) return fallback;
-  if (item.color_hex) return item.color_hex;
-  const named = (item.color || '').toLowerCase().trim();
-  return NAMED_COLORS[named] || fallback;
-}
-
-function pieceUri(item?: ClosetItem | null): string | null {
-  if (!item) return null;
-  return mediaUrl(item.thumbnail_url ?? item.image_url) || '';
-}
-
-export function OutfitHero({
+export const OutfitHero = forwardRef<OutfitHeroHandle, OutfitHeroProps>(function OutfitHero({
   top,
   bottom,
   shoes,
@@ -100,15 +66,32 @@ export function OutfitHero({
   onShuffle,
   onWore,
   woreLoading,
+  worn,
   onLike,
   onDislike,
   feedbackLoading,
   onSwapSlot,
   swappingSlot,
-}: OutfitHeroProps) {
+}, ref) {
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const avatarUrl = useAuthStore((s) => s.user?.avatar_url);
-  const use3dAvatar = AVATAR_3D_ENABLED && !avatarFailed;
+  const [walking, setWalking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [onScreen, setOnScreen] = useState(true);
+  const stage = useRef<AvatarStageHandle>(null);
+  const avatar = resolveAvatar(useAuthStore((s) => s.user?.avatar_config));
+  const updateProfile = useAuthStore((s) => s.updateProfile);
+  const outfit = { top, bottom, dress, outerwear, shoes, bag, accessory, headwear };
+
+  useFocusEffect(
+    useCallback(() => {
+      setOnScreen(true);
+      return () => setOnScreen(false);
+    }, []),
+  );
+
+  useImperativeHandle(ref, () => ({
+    snapshot: async () => (await stage.current?.snapshot()) ?? null,
+  }), []);
 
   const slots = dress
     ? [
@@ -132,7 +115,7 @@ export function OutfitHero({
   const pieces = slots.filter((p) => p.item);
   const hasOutfit = pieces.length > 0;
 
-  const renderGallery = (compact = false) => (
+  const renderGallery = (compact: boolean) => (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -188,32 +171,43 @@ export function OutfitHero({
         <Text style={styles.interpretation}>{interpretation}</Text>
       ) : null}
 
-      {loading ? (
+      {loading && !hasOutfit ? (
         <View style={styles.loadingBox}>
           <ActivityIndicator color={THEME.editorial.accentDark} size="large" />
           <Text style={styles.loadingText}>Curating your look…</Text>
         </View>
       ) : hasOutfit ? (
         <>
-          {use3dAvatar ? (
+          {!avatarFailed ? (
             <>
-              <OutfitAvatarViewer
-                avatarUrl={avatarUrl}
-                topUri={pieceUri(dress ?? top)}
-                bottomUri={pieceUri(bottom)}
-                shoesUri={pieceUri(shoes)}
-                outerUri={pieceUri(outerwear)}
-                topCategory={(dress ?? top)?.category}
-                topSubcategory={(dress ?? top)?.subcategory}
-                bottomSubcategory={bottom?.subcategory}
-                shoesSubcategory={shoes?.subcategory}
-                outerSubcategory={outerwear?.subcategory}
-                topColor={fabricColor(dress ?? top, SLOT_FALLBACK.top)}
-                bottomColor={fabricColor(bottom, SLOT_FALLBACK.bottom)}
-                shoesColor={fabricColor(shoes, SLOT_FALLBACK.shoes)}
-                outerColor={fabricColor(outerwear, SLOT_FALLBACK.outerwear)}
-                onFailed={() => setAvatarFailed(true)}
-              />
+              <View style={styles.stageWrap}>
+                {/* Only one avatar runs at a time, so the editor takes over from this one. */}
+                {editing ? null : (
+                  <AvatarStage
+                    ref={stage}
+                    avatar={avatar}
+                    outfit={outfit}
+                    walking={walking}
+                    paused={!onScreen}
+                    style={styles.stage}
+                    onFailed={() => setAvatarFailed(true)}
+                  />
+                )}
+                <View style={styles.stageButtons}>
+                  <Pressable
+                    style={[styles.stageBtn, walking && styles.stageBtnOn]}
+                    onPress={() => setWalking((w) => !w)}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: walking }}
+                    accessibilityLabel="Walk"
+                  >
+                    <Text style={[styles.stageBtnText, walking && styles.stageBtnTextOn]}>Walk</Text>
+                  </Pressable>
+                  <Pressable style={styles.stageBtn} onPress={() => setEditing(true)} accessibilityRole="button">
+                    <Text style={styles.stageBtnText}>Edit avatar</Text>
+                  </Pressable>
+                </View>
+              </View>
               {onSwapSlot ? (
                 <>
                   <Text style={styles.swapHint}>Tap a piece to swap</Text>
@@ -269,7 +263,8 @@ export function OutfitHero({
         ) : null}
         {hasOutfit && onWore ? (
           <Button
-            title="I wore this"
+            title={worn ? 'Worn today' : 'I wore this'}
+            disabled={worn}
             variant="editorialOutline"
             loading={woreLoading}
             onPress={onWore}
@@ -291,9 +286,17 @@ export function OutfitHero({
           </View>
         ) : null}
       </View>
+
+      <AvatarEditorModal
+        visible={editing}
+        avatar={avatar}
+        outfit={outfit}
+        onClose={() => setEditing(false)}
+        onSave={(next) => updateProfile({ avatar_config: next })}
+      />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 8 },
@@ -306,6 +309,21 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
+  stageWrap: { marginHorizontal: -22, marginBottom: 10 },
+  stage: { height: 480 },
+  stageButtons: { position: 'absolute', right: 16, bottom: 12, gap: 8, alignItems: 'flex-end' },
+  stageBtn: {
+    minHeight: 40,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderWidth: 1,
+    borderColor: THEME.editorial.border,
+  },
+  stageBtnOn: { backgroundColor: THEME.brand.accent, borderColor: THEME.brand.accent },
+  stageBtnText: { fontSize: 13, fontWeight: '600', color: THEME.editorial.text },
+  stageBtnTextOn: { color: '#fff' },
   loadingBox: { alignItems: 'center', paddingVertical: 48 },
   loadingText: { marginTop: 12, fontSize: 14, color: THEME.editorial.textMuted },
   swapHint: {

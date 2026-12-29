@@ -78,7 +78,8 @@ def test_embedding_columns_roundtrip(db_session):
     db_session.commit()
     db_session.refresh(item)
 
-    assert list(item.embedding) == vector
+    # Postgres stores 32-bit floats.
+    assert list(item.embedding) == pytest.approx(vector, abs=1e-6)
     assert item.embedding_model == "stub"
     assert item.embedding_status == "ready"
 

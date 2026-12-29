@@ -10,10 +10,12 @@ type Props = {
   bottom?: ClosetItem | null;
   shoes?: ClosetItem | null;
   outerwear?: ClosetItem | null;
+  dress?: ClosetItem | null;
 };
 
 const pieces = (props: Props) =>
   [
+    { label: 'Dress', item: props.dress },
     { label: 'Top', item: props.top },
     { label: 'Bottom', item: props.bottom },
     { label: 'Shoes', item: props.shoes },

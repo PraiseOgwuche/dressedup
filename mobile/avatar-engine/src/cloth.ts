@@ -36,6 +36,8 @@ export class Cloth {
   /** How far out a covered layer may move before the one above gets in the way. */
   readonly ceiling: Float32Array;
   private readonly capsules: Capsule[];
+  /** Shrinks the leg shapes where a skirt leaves the body, so it falls without a ledge. */
+  private readonly ease: Float32Array;
   private readonly gap: Float32Array;
   private readonly bendK: number;
   private readonly drag: number;
@@ -134,6 +136,12 @@ export class Cloth {
     this.bendLen = Float32Array.from({ length: B.length / 2 }, (_, i) => dist(B[i * 2], B[i * 2 + 1]) * slack);
 
     this.capsules = mesh.v.some((v) => v.hang > 0) ? legCapsules(body, 0.017 + (pat.layer === 2 ? legRoom : 0)) : [];
+    const leaves = mesh.v.reduce((m, v) => (v.hang > 0 ? Math.max(m, v.p[1]) : m), -Infinity);
+    this.ease = Float32Array.from(mesh.v, (v) => {
+      if (v.hang <= 0) return 0;
+      const t = Math.min(1, (leaves - v.p[1]) / 0.16);
+      return 0.032 * (1 - t * t * (3 - 2 * t));
+    });
     this.reset();
   }
 
@@ -254,7 +262,7 @@ export class Cloth {
   }
 
   private solveBody(): void {
-    const { pos, target, wall, wallN, reach, free, gap, ceiling, legSide, capsules, count } = this;
+    const { pos, target, wall, wallN, reach, free, gap, ceiling, legSide, capsules, ease, count } = this;
     const root = this.rig.p[0];
     const q = this.rig.m;
     // Body's sideways axis, from the root bone's rotation.
@@ -276,7 +284,7 @@ export class Cloth {
           const t0 = (x - C.ax) * C.dx + (y - C.ay) * C.dy + (z - C.az) * C.dz;
           const t = t0 < 0 ? 0 : t0 > C.len ? C.len : t0;
           const px = x - C.ax - C.dx * t, py = y - C.ay - C.dy * t, pz = z - C.az - C.dz * t;
-          const r = C.r0 + (C.r1 - C.r0) * (t / C.len);
+          const r = C.r0 + (C.r1 - C.r0) * (t / C.len) - ease[i];
           const l2 = px * px + py * py + pz * pz;
           if (l2 < r * r) {
             const k = r / (Math.sqrt(l2) || 1e-6) - 1;
@@ -322,46 +330,65 @@ export class Cloth {
   }
 }
 
+/** A rounded limb segment, fixed to one bone. */
 class Capsule {
   ax = 0; ay = 0; az = 0; dx = 0; dy = 1; dz = 0; len = 1;
-  constructor(private a: number, private b: number, readonly r0: number, readonly r1: number) {}
+  constructor(private bone: number, private p0: number[], private p1: number[], readonly r0: number, readonly r1: number) {}
   update(rig: Rig): void {
-    const p = rig.p[this.a], q = rig.p[this.b];
-    this.ax = p.x; this.ay = p.y; this.az = p.z;
-    const x = q.x - p.x, y = q.y - p.y, z = q.z - p.z;
+    const { m } = rig;
+    const e = this.bone * 12;
+    const at = (p: number[], r: number) => m[e + r] * p[0] + m[e + r + 1] * p[1] + m[e + r + 2] * p[2] + m[e + r + 3];
+    this.ax = at(this.p0, 0); this.ay = at(this.p0, 4); this.az = at(this.p0, 8);
+    const x = at(this.p1, 0) - this.ax, y = at(this.p1, 4) - this.ay, z = at(this.p1, 8) - this.az;
     this.len = Math.hypot(x, y, z) || 1e-6;
     this.dx = x / this.len; this.dy = y / this.len; this.dz = z / this.len;
   }
 }
 
-/** Fits thigh and calf capsules to the actual body shape. */
+/** Fits capsules to the actual thighs and calves, which sit off the bone line on fuller bodies. */
 function legCapsules(body: ResolvedBody, pad: number): Capsule[] {
   const skin = body.positions('body');
-  const radius = (bone: string, y: number) => {
+  const slice = (bone: string, y: number): { p: number[]; r: number } => {
     const c = body.head(bone);
     const side = Math.sign(c.x);
-    let cx = 0, cz = 0, n = 0;
     const pts: number[] = [];
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < skin.length; i += 3) {
-      if (skin[i] * side < 0.004 || Math.abs(skin[i + 1] - y) > 0.012 || Math.abs(skin[i] - c.x) > 0.16) continue;
-      pts.push(skin[i], skin[i + 2]);
-      cx += skin[i]; cz += skin[i + 2]; n++;
+      const x = skin[i], z = skin[i + 2];
+      if (x * side < 0.004 || Math.abs(skin[i + 1] - y) > 0.012 || Math.abs(x - c.x) > 0.16) continue;
+      pts.push(x, z);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      z0 = Math.min(z0, z); z1 = Math.max(z1, z);
     }
-    if (!n) return 0.05;
-    cx /= n; cz /= n;
-    let r = 0;
-    for (let i = 0; i < pts.length; i += 2) r += Math.hypot(pts[i] - cx, pts[i + 1] - cz);
-    return r / n;
+    if (!pts.length) return { p: [c.x, y, c.z], r: 0.05 };
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    let sum = 0, far = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      const d = Math.hypot(pts[i] - cx, pts[i + 1] - cz);
+      sum += d;
+      far = Math.max(far, d);
+    }
+    // Between the average and the widest point: covers the thigh without bulging.
+    return { p: [cx, y, cz], r: (sum / (pts.length / 2)) * 0.4 + far * 0.6 };
   };
   const out: Capsule[] = [];
   for (const S of ['L', 'R']) {
     const [h, k, f] = [`upperleg01.${S}`, `lowerleg01.${S}`, `foot.${S}`];
     const hy = body.head(h).y, ky = body.head(k).y, fy = body.head(f).y;
-    const thigh = radius(k, hy * 0.72 + ky * 0.28) * 1.06;
-    const knee = radius(k, ky);
-    const calf = radius(k, ky * 0.7 + fy * 0.3);
-    out.push(new Capsule(body.boneIndex[h], body.boneIndex[k], thigh + pad, knee + pad));
-    out.push(new Capsule(body.boneIndex[k], body.boneIndex[f], calf + pad, radius(f, fy + 0.02) + pad));
+    const down = (t: number) => hy + (ky - hy) * t;
+    const top = slice(h, down(0.26));
+    const mid = slice(h, down(0.6));
+    const knee = slice(k, ky);
+    const calf = slice(k, ky * 0.7 + fy * 0.3);
+    const ankle = slice(f, fy + 0.02);
+    // Carry the widest part up to the hip, where slices would run into the pelvis.
+    const hip = [top.p[0], down(0.08), top.p[2]];
+    const [up, low] = [body.boneIndex[h], body.boneIndex[k]];
+    out.push(new Capsule(up, hip, top.p, top.r + pad, top.r + pad));
+    out.push(new Capsule(up, top.p, mid.p, top.r + pad, mid.r + pad));
+    out.push(new Capsule(up, mid.p, knee.p, mid.r + pad, knee.r + pad));
+    out.push(new Capsule(low, knee.p, calf.p, knee.r + pad, calf.r + pad));
+    out.push(new Capsule(low, calf.p, ankle.p, calf.r + pad, ankle.r + pad));
   }
   return out;
 }

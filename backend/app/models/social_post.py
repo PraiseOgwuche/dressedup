@@ -17,6 +17,7 @@ class SocialPost(Base):
     bottom_id = Column(Integer, ForeignKey("clothing_items.id"), nullable=True)
     shoes_id = Column(Integer, ForeignKey("clothing_items.id"), nullable=True)
     outerwear_id = Column(Integer, ForeignKey("clothing_items.id"), nullable=True)
+    dress_id = Column(Integer, ForeignKey("clothing_items.id"), nullable=True)
     photo_url = Column(String(500), nullable=True)
     reactions_count = Column(Integer, default=0)
     comments_count = Column(Integer, default=0)
@@ -29,3 +30,4 @@ class SocialPost(Base):
     bottom = relationship("ClothingItem", foreign_keys=[bottom_id])
     shoes = relationship("ClothingItem", foreign_keys=[shoes_id])
     outerwear = relationship("ClothingItem", foreign_keys=[outerwear_id])
+    dress = relationship("ClothingItem", foreign_keys=[dress_id])

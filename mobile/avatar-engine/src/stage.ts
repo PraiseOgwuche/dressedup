@@ -73,7 +73,6 @@ export class Stage {
 
     void this.rebuild();
     this.resize();
-    this.watchTouches();
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -98,6 +97,11 @@ export class Stage {
     const token = ++this.dressToken;
     const photos = await Promise.all(items.map((i) => (i.photo ? loadImage(i.photo).catch(() => null) : null)));
     if (token !== this.dressToken) return;
+    // A new look is shown from the front, however the last one was left turned.
+    if (items.some((i) => !this.items.some((old) => old.id === i.id))) {
+      this.targetYaw = Math.round(this.targetYaw / (2 * Math.PI)) * 2 * Math.PI;
+      this.spin = 0;
+    }
     this.items = items;
     for (const g of this.garments) {
       this.scene.remove(g.group);
@@ -199,8 +203,26 @@ export class Stage {
         else grid.set(k, [entry]);
       }
     }
+    // Legs under a closed skirt can't be seen, so they can't show through it either.
+    const skirts = this.garments
+      .filter((g) => g.pattern.kind === 'skirt' || g.pattern.kind === 'dress')
+      .map((g) => {
+        const hang = g.mesh.v.filter((v) => v.hang > 0);
+        const top = Math.max(...hang.map((v) => v.p[1]));
+        const near = hang.filter((v) => v.p[1] > top - 0.05);
+        return {
+          top,
+          low: Math.min(...hang.map((v) => v.p[1])) + 0.07 + g.pattern.flare * 0.12,
+          // Hands hang at the same height, further out.
+          wide: Math.max(...near.map((v) => Math.abs(v.p[0]))) + 0.02,
+        };
+      });
     for (let i = 0; i < out.length; i++) {
       const [x, y, z] = [skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2]];
+      if (skirts.some((s) => y < s.top && y > s.low && Math.abs(x) < s.wide)) {
+        out[i] = 1;
+        continue;
+      }
       if (shoes?.(i)) {
         out[i] = 1;
         continue;
@@ -269,59 +291,31 @@ export class Stage {
     this.frame();
   }
 
-  private watchTouches(): void {
-    const el = this.canvas;
-    const held = new Map<number, { x: number; y: number }>();
-    let pinch = 0;
-    let lastTap = 0;
-    let moved = 0;
-    const gap = () => {
-      const [a, b] = [...held.values()];
-      return Math.hypot(a.x - b.x, a.y - b.y);
-    };
-    el.addEventListener('pointerdown', (e) => {
-      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      el.setPointerCapture(e.pointerId);
-      moved = 0;
-      this.turning = true;
-      if (held.size === 2) pinch = gap();
-    });
-    el.addEventListener('pointermove', (e) => {
-      const p = held.get(e.pointerId);
-      if (!p) return;
-      const dx = e.clientX - p.x;
-      const dy = e.clientY - p.y;
-      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      moved += Math.abs(dx) + Math.abs(dy);
-      if (held.size === 2) {
-        const g = gap();
-        this.zoom = THREE.MathUtils.clamp(this.zoom + (g - pinch) / 260, 0, 1);
-        pinch = g;
-      } else {
-        this.spin = dx * 0.55;
-        this.targetYaw += dx * 0.0105;
-        if (this.zoom > 0.05) this.focusY = THREE.MathUtils.clamp(this.focusY + dy * 0.0016 * (1 - this.zoom * 0.5), 0.05, 0.97);
-      }
-      this.frame();
-    });
-    const up = (e: PointerEvent) => {
-      if (!held.delete(e.pointerId)) return;
-      if (held.size) return;
-      this.turning = false;
-      if (moved < 8) {
-        const now = performance.now();
-        if (now - lastTap < 320) {
-          this.zoom = this.zoom > 0.05 ? 0 : 0.6;
-          this.focusY = 1 - (e.clientY / this.canvas.clientHeight) * 0.98;
-          this.frame();
-          lastTap = 0;
-        } else {
-          lastTap = now;
-        }
-      }
-    };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+  /** Turns the avatar by a finger movement in points; vertical pans when zoomed. */
+  drag(dx: number, dy: number): void {
+    this.turning = true;
+    this.spin = dx * 0.55;
+    this.targetYaw += dx * 0.0105;
+    if (this.zoom > 0.05) this.focusY = THREE.MathUtils.clamp(this.focusY + dy * 0.0016 * (1 - this.zoom * 0.5), 0.05, 0.97);
+    this.frame();
+  }
+
+  /** Zooms by the change in distance between two fingers, in points. */
+  pinch(by: number): void {
+    this.turning = true;
+    this.zoom = THREE.MathUtils.clamp(this.zoom + by / 260, 0, 1);
+    this.frame();
+  }
+
+  release(): void {
+    this.turning = false;
+  }
+
+  /** Double tap: look closely at a height (0 top .. 1 bottom), or step back. */
+  toggleZoom(at: number): void {
+    this.zoom = this.zoom > 0.05 ? 0 : 0.6;
+    this.focusY = 1 - at * 0.98;
+    this.frame();
   }
 
   tick(dt: number): void {

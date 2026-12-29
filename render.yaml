@@ -31,3 +31,11 @@ services:
         sync: false
       - key: BG_REMOVAL_ENABLED
         value: "true"
+      # Set to "anthropic". Closet imports won't add clothes without real vision.
+      - key: VISION_PROVIDER
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Must include the client ID in mobile/eas.json for Google sign-in to work.
+      - key: GOOGLE_CLIENT_IDS
+        sync: false

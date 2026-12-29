@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,10 +14,11 @@ export default function UnlockScreen() {
     continueWithoutBiometrics,
     isLoading,
     biometricLabel,
-    needsUnlock,
+    biometricUnlockEnabled,
+    loadUser,
+    error,
     isAuthenticated,
   } = useAuthStore();
-  const [triedAuto, setTriedAuto] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -25,17 +26,10 @@ export default function UnlockScreen() {
     }
   }, [isAuthenticated, router]);
 
-  useEffect(() => {
-    if (!needsUnlock || triedAuto) return;
-    setTriedAuto(true);
-    unlockWithBiometrics().then((ok) => {
-      if (ok) router.replace('/(tabs)/home');
-    });
-  }, [needsUnlock, triedAuto, unlockWithBiometrics, router]);
-
+  // Face ID was already asked for at launch, so wait for a tap before asking again.
   const handleUnlock = async () => {
-    const ok = await unlockWithBiometrics();
-    if (ok) router.replace('/(tabs)/home');
+    if (biometricUnlockEnabled) await unlockWithBiometrics();
+    else await loadUser();
   };
 
   const handleUsePassword = async () => {
@@ -49,11 +43,14 @@ export default function UnlockScreen() {
         <Text style={styles.logo}>MyClosetPal</Text>
         <Text style={styles.title}>Welcome back</Text>
         <Text style={styles.subtitle}>
-          Unlock with {biometricLabel} to continue where you left off.
+          {error ??
+            (biometricUnlockEnabled
+              ? `Unlock with ${biometricLabel} to continue where you left off.`
+              : 'Try again to continue where you left off.')}
         </Text>
 
         <Button
-          title={`Unlock with ${biometricLabel}`}
+          title={biometricUnlockEnabled ? `Unlock with ${biometricLabel}` : 'Try again'}
           onPress={handleUnlock}
           loading={isLoading}
           variant="editorial"

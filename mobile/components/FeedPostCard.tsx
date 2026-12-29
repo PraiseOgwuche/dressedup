@@ -37,8 +37,12 @@ export function FeedPostCard({
 }: FeedPostCardProps) {
   const firstName = post.user_name?.trim().split(/\s+/)[0] || 'User';
   const slots = [
-    { key: 'top' as const, label: 'Top', item: post.top },
-    { key: 'bottom' as const, label: 'Bottom', item: post.bottom },
+    ...(post.dress
+      ? [{ key: 'dress' as const, label: 'Dress', item: post.dress }]
+      : [
+          { key: 'top' as const, label: 'Top', item: post.top },
+          { key: 'bottom' as const, label: 'Bottom', item: post.bottom },
+        ]),
     { key: 'shoes' as const, label: 'Shoes', item: post.shoes },
     { key: 'outerwear' as const, label: 'Layer', item: post.outerwear },
   ];
@@ -101,6 +105,7 @@ export function FeedPostCard({
             bottom={post.bottom}
             shoes={post.shoes}
             outerwear={post.outerwear}
+            dress={post.dress}
           />
         </>
       ) : (

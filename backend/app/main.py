@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.database import SessionLocal
-from app.routers import auth, closet, email_ingest, marketplace, notifications, outfit, social, shop, style, trips
+from app.routers import auth, closet, closet_import, email_ingest, marketplace, notifications, outfit, social, shop, style, trips
+from app.services.closet_import_service import ClosetImportService
 from app.utils.exceptions import register_exception_handlers
 from app.utils.migrations import run_migrations
 from app.utils.responses import success_response
@@ -46,6 +47,9 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
     if settings.NOTIFICATION_SCHEDULER_ENABLED:
         scheduler_task = asyncio.create_task(_notification_scheduler(stop_event))
 
+    # Pick up any closet import the last shutdown interrupted.
+    ClosetImportService.kick()
+
     yield
 
     if scheduler_task:
@@ -70,6 +74,7 @@ app.add_middleware(
 
 # Include routers
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
+app.include_router(closet_import.router, prefix=settings.API_V1_PREFIX)
 app.include_router(closet.router, prefix=settings.API_V1_PREFIX)
 app.include_router(email_ingest.router, prefix=settings.API_V1_PREFIX)
 app.include_router(outfit.router, prefix=settings.API_V1_PREFIX)

@@ -118,8 +118,8 @@ export function SocialAuthButtons({ loading = false, onApple, onGoogle }: Props)
   const handleGoogle = async () => {
     if (!googleClientId) {
       Alert.alert(
-        'Google Sign-In not configured',
-        'Set EXPO_PUBLIC_GOOGLE_CLIENT_ID (or EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID) in mobile/.env.',
+        'Google Sign-In is unavailable',
+        'Please use Apple or your email and password for now.',
       );
       return;
     }

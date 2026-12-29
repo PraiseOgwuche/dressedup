@@ -31,7 +31,7 @@ Digital closet with low-effort capture, outfit suggestions, laundry tracking, an
 | Area | Notes |
 |------|--------|
 | App Store / TestFlight | Waiting on Apple Developer Program enrollment |
-| Personalized 3D avatars | Provider TBD (Ready Player Me discontinued; Avatar SDK trial deferred until after ship) |
+| Personalized 3D avatars | Built in-house: `mobile/avatar-engine` (skin, hair, eyes, body shape, clothes sewn from photos with cloth physics). Needs testing on real phones |
 | Production embedding rollout | See `backend/benchmarks/ROLLOUT.md` (coverage + blind review gates) |
 
 ## Parked

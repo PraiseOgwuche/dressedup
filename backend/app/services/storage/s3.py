@@ -1,3 +1,4 @@
+import logging
 import uuid
 from typing import Any
 
@@ -5,6 +6,8 @@ import boto3
 
 from app.config import settings
 from app.services.storage.base import StorageProvider
+
+logger = logging.getLogger(__name__)
 
 _CONTENT_TYPES = {
     "jpg": "image/jpeg",
@@ -56,6 +59,15 @@ class S3StorageProvider(StorageProvider):
 
         self._client.put_object(**put_kwargs)
         return self._public_url(key)
+
+    def delete(self, url: str) -> None:
+        base = self._public_url("")
+        if not url.startswith(base):
+            return
+        try:
+            self._client.delete_object(Bucket=self._bucket, Key=url[len(base) :])
+        except Exception:
+            logger.warning("Could not delete %s", url)
 
     def _public_url(self, key: str) -> str:
         if settings.S3_PUBLIC_BASE_URL:

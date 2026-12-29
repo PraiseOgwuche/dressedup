@@ -34,6 +34,7 @@ function dayLocks(days: TripDayOutfit[]) {
     bottom_id: day.bottom?.id ?? null,
     shoes_id: day.shoes?.id ?? null,
     outerwear_id: day.outerwear?.id ?? null,
+    dress_id: day.dress?.id ?? null,
   }));
 }
 

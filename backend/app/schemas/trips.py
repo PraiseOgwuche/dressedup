@@ -72,6 +72,7 @@ class TripDayLock(BaseModel):
     bottom_id: Optional[int] = None
     shoes_id: Optional[int] = None
     outerwear_id: Optional[int] = None
+    dress_id: Optional[int] = None
 
 
 class TripPackingReshuffleRequest(BaseModel):

@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.closet import GarmentCut
+
 
 class BoundingBox(BaseModel):
     """Normalized garment box in the source photo (fractions of width/height)."""
@@ -37,6 +39,9 @@ class DraftItem(BaseModel):
     source: str = "photo"
     confidence: dict[str, float] = Field(default_factory=dict)
     needs_review: bool = False
+
+    # Tailoring details used to build the garment on the avatar.
+    cut: Optional[GarmentCut] = None
 
     # Flat-lay localization — used to crop a per-item photo before cutout.
     bbox: Optional[BoundingBox] = None

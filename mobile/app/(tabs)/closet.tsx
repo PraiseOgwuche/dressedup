@@ -29,6 +29,9 @@ import { ClosetItemDetailSheet } from '../../components/closet/ClosetItemDetailS
 import { closetAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
 import { useClosetStore } from '../../store/closetStore';
+import { useImportStore } from '../../store/importStore';
+import { ClosetImportCard } from '../../components/closet/ClosetImportCard';
+import { cutOptions } from '../../constants/cut';
 import { ClosetGapsResponse, ClosetItem, DraftItem } from '../../types';
 import {
   CleanFilter,
@@ -45,7 +48,6 @@ import {
 } from '../../utils/confirmFields';
 import { sampleVideoTimestamps, videoDraftIdentity } from '../../utils/videoFrames';
 
-const BATCH_LIMIT = 15;
 const VIDEO_FRAME_LIMIT = 15;
 const SORT_OPTIONS: { key: ClosetSort; label: string }[] = [
   { key: 'newest', label: 'Newest' },
@@ -74,6 +76,7 @@ type FormState = {
   material: string;
   size: string;
   pattern: string;
+  cut: Record<string, string>;
   formality: string;
   occasion: string[];
   weatherTag: string[];
@@ -92,6 +95,7 @@ const EMPTY_FORM: FormState = {
   material: '',
   size: '',
   pattern: '',
+  cut: {},
   formality: '',
   occasion: [],
   weatherTag: [],
@@ -105,6 +109,7 @@ export default function ClosetScreen() {
     items,
     laundry,
     isLoading,
+    error: loadError,
     fetchItems,
     fetchLaundry,
     createItem,
@@ -118,6 +123,7 @@ export default function ClosetScreen() {
     washAll,
   } = useClosetStore();
 
+  const uploadPhotos = useImportStore((s) => s.upload);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isIngesting, setIsIngesting] = useState(false);
   const [ingestionMessage, setIngestionMessage] = useState('Finding items in your photo…');
@@ -138,7 +144,7 @@ export default function ClosetScreen() {
   // Bulk-scan review queue: confirm/skip drafts one at a time.
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
-  const [queueSource, setQueueSource] = useState<'batch' | 'multi' | 'receipt' | 'video' | null>(null);
+  const [queueSource, setQueueSource] = useState<'multi' | 'receipt' | 'video' | null>(null);
   const inQueue = queue.length > 0;
   const [receiptContext, setReceiptContext] = useState<{ merchant?: string; purchase_date?: string }>({});
   const [receiptMeta, setReceiptMeta] = useState<{
@@ -165,7 +171,7 @@ export default function ClosetScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchItems();
+      fetchItems().catch(() => {});
       fetchLaundry();
       closetAPI
         .gaps()
@@ -394,6 +400,7 @@ export default function ClosetScreen() {
       material: draft.material ?? '',
       size: draft.size ?? '',
       pattern: draft.pattern ?? '',
+      cut: draft.cut ?? {},
       formality: draft.formality ?? '',
       occasion: draft.occasion ?? [],
       weatherTag: draft.weather_tag ?? [],
@@ -469,7 +476,7 @@ export default function ClosetScreen() {
   const loadQueueItem = (
     entries: QueueEntry[],
     index: number,
-    source: 'batch' | 'multi' | 'receipt' | 'video',
+    source: 'multi' | 'receipt' | 'video',
     context?: { merchant?: string; purchase_date?: string },
   ) => {
     const entry = entries[index];
@@ -498,51 +505,46 @@ export default function ClosetScreen() {
     }
   };
 
-  const runBatchIngestion = async () => {
+  const runClosetImport = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Permission needed', 'Enable photo access in Settings to scan items.');
+      Alert.alert('Permission needed', 'Enable photo access in Settings to import your closet.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsMultipleSelection: true,
-      selectionLimit: BATCH_LIMIT,
-      quality: 0.7,
-    });
-    if (result.canceled || !result.assets?.length) return;
-
-    const assets = result.assets.slice(0, BATCH_LIMIT);
+    setIngestionMessage('Getting your photos ready…');
     setIsIngesting(true);
     try {
-      const batch = await closetAPI.ingestBatch(
-        assets.map((a) => ({ uri: a.uri, name: a.fileName, mimeType: a.mimeType })),
-      );
-      const entries: QueueEntry[] = [];
-      batch.entries.forEach((entry, i) => {
-        if (entry.result) {
-          entries.push({
-            previewUri: assets[i]?.uri ?? mediaUrl(entry.result.image_url) ?? '',
-            imageUrl: entry.result.image_url,
-            thumbnailUrl: entry.result.thumbnail_url,
-            draft: entry.result.draft,
-          });
-        }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 0,
+        orderedSelection: true,
+        quality: 1,
       });
-      const failed = assets.length - entries.length;
-      if (!entries.length) {
-        Alert.alert('Scan failed', 'None of those photos could be analyzed.');
-        return;
-      }
-      if (failed > 0) {
-        Alert.alert('Heads up', `${failed} photo(s) couldn’t be analyzed and were skipped.`);
-      }
-      loadQueueItem(entries, 0, 'batch');
+      if (result.canceled || !result.assets?.length) return;
+      // Runs on its own from here; the card at the top of the closet shows how it's going.
+      uploadPhotos(result.assets.map(({ uri, width, height }) => ({ uri, width, height })));
     } catch (error: any) {
-      Alert.alert('Scan failed', getApiErrorMessage(error, 'Could not analyze those photos.'));
+      Alert.alert('Could not open those photos', getApiErrorMessage(error, 'Please try again.'));
     } finally {
       setIsIngesting(false);
+      setIngestionMessage('Finding items in your photo…');
     }
+  };
+
+  const openClosetImport = () => {
+    if (useImportStore.getState().sent !== null) {
+      Alert.alert('Still sending', 'Your last photos are still being sent. Add more once they are done.');
+      return;
+    }
+    Alert.alert(
+      'Import your whole closet',
+      'Choose as many photos as you like. One piece per photo works best, but a flat-lay or an outfit is fine too. We name, sort and cut out everything, and only ask about the ones we are unsure of.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Choose photos', onPress: runClosetImport },
+      ],
+    );
   };
 
   const runVideoIngestion = async () => {
@@ -717,12 +719,12 @@ export default function ClosetScreen() {
 
   const openAddMenu = () => {
     Alert.alert('Add to closet', 'How would you like to add items?', [
+      { text: 'Import my whole closet', onPress: openClosetImport },
       { text: 'Take photo (1 item)', onPress: () => runIngestion(true) },
       { text: 'Choose photo (1 item)', onPress: () => runIngestion(false) },
       { text: 'Scan receipt', onPress: () => runReceiptIngestion(false) },
       { text: 'Scan care label only', onPress: () => runLabelIngestion(false) },
       { text: 'Flat-lay scan (many in 1 photo)', onPress: () => runMultiIngestion(false) },
-      { text: 'Scan many photos', onPress: () => runBatchIngestion() },
       { text: 'Scan a video', onPress: () => runVideoIngestion() },
       { text: 'Add manually', onPress: () => { resetForm(); setIsFormOpen(true); } },
       { text: 'Cancel', style: 'cancel' },
@@ -742,6 +744,7 @@ export default function ClosetScreen() {
       material: item.material ?? '',
       size: item.size ?? '',
       pattern: item.pattern ?? '',
+      cut: item.cut ?? {},
       formality: item.formality ?? '',
       occasion: item.occasion ?? [],
       weatherTag: item.weather_tag ?? [],
@@ -782,6 +785,7 @@ export default function ClosetScreen() {
       material: form.material.trim() || undefined,
       size: form.size.trim() || undefined,
       pattern: form.pattern || undefined,
+      cut: Object.fromEntries(Object.entries(form.cut).filter(([, value]) => value)),
       formality: form.formality || undefined,
       occasion: form.occasion.length ? form.occasion : undefined,
       weather_tag: form.weatherTag.length ? form.weatherTag : undefined,
@@ -796,7 +800,13 @@ export default function ClosetScreen() {
     };
     try {
       if (editingId) {
-        await updateItem(editingId, payload);
+        // Cleared fields go as null, or the server would keep the old value.
+        // Where the item came from doesn't change because it was edited.
+        const { source: _source, ai_metadata: _metadata, ...fields } = payload;
+        const changes = Object.fromEntries(
+          Object.entries(fields).map(([key, value]) => [key, value === undefined ? null : value]),
+        );
+        await updateItem(editingId, changes as Partial<typeof payload>);
       } else {
         await createItem({ ...payload, confidence });
       }
@@ -1145,8 +1155,13 @@ export default function ClosetScreen() {
         numColumns={2}
         columnWrapperStyle={filteredItems.length ? styles.row : undefined}
         contentContainerStyle={filteredItems.length ? styles.listContent : styles.emptyContainer}
-        ListHeaderComponent={listHeader}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={fetchItems} />}
+        ListHeaderComponent={
+          <>
+            <ClosetImportCard onReview={() => setCleanFilter('review')} />
+            {listHeader}
+          </>
+        }
+        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={() => fetchItems().catch(() => {})} />}
         ListEmptyComponent={
           items.length ? (
             <View style={styles.emptyState}>
@@ -1154,14 +1169,20 @@ export default function ClosetScreen() {
               <Text style={styles.emptyText}>No matches</Text>
               <Text style={styles.emptySubtext}>Try clearing filters or search.</Text>
             </View>
+          ) : loadError ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>Couldn&apos;t load your closet</Text>
+              <Text style={styles.emptySubtext}>{loadError}</Text>
+              <Button title="Try again" onPress={() => fetchItems().catch(() => {})} style={styles.emptyBtn} />
+            </View>
           ) : (
             <View style={styles.emptyState}>
               <Text style={styles.emptyEmoji}>📸</Text>
               <Text style={styles.emptyText}>Your closet is empty</Text>
               <Text style={styles.emptySubtext}>
-                Lay clothes flat and scan one photo for several items, or add them one at a time.
+                Pick all your clothes photos at once and we&apos;ll sort them for you, or add pieces one at a time.
               </Text>
-              <Button title="Flat-lay scan" onPress={() => runMultiIngestion(false)} style={styles.emptyBtn} />
+              <Button title="Import my whole closet" onPress={openClosetImport} style={styles.emptyBtn} />
               <Button title="Add one item" variant="outline" onPress={() => runIngestion(false)} style={styles.emptyBtn} />
             </View>
           )
@@ -1210,9 +1231,7 @@ export default function ClosetScreen() {
                   ? 'Flat-lay'
                   : queueSource === 'receipt'
                     ? 'Receipt'
-                    : queueSource === 'video'
-                      ? 'Video'
-                    : 'Batch'}{' '}
+                    : 'Video'}{' '}
                 — item {queueIndex + 1} of {queue.length}
               </Text>
             ) : null}
@@ -1312,7 +1331,7 @@ export default function ClosetScreen() {
               </Text>
             ) : null}
             {showField('color') ? (
-              <Input label={label('Color', 'color')} value={form.color} onChangeText={(v) => setField('color', v)} placeholder="black" />
+              <Input label={label('Color', 'color')} value={form.color} onChangeText={(v) => { setField('color', v); setColorHex(undefined); }} placeholder="black" />
             ) : null}
             {showField('material') ? (
               <Input label={label('Material', 'material')} value={form.material} onChangeText={(v) => setField('material', v)} placeholder="100% cotton" />
@@ -1328,6 +1347,20 @@ export default function ClosetScreen() {
                 onSelect={(v) => selectOne('pattern', v)}
               />
             ) : null}
+            {!smartConfirm || showAllFields
+              ? cutOptions(form.category, form.subcategory).map(({ key, label: title, options }) => (
+                  <ChipSelect
+                    key={key}
+                    label={title}
+                    hint="Shapes this piece on your avatar."
+                    options={options}
+                    selected={form.cut[key] ?? ''}
+                    onSelect={(v) =>
+                      setForm((prev) => ({ ...prev, cut: { ...prev.cut, [key]: prev.cut[key] === v ? '' : v } }))
+                    }
+                  />
+                ))
+              : null}
             {showField('formality') ? (
               <ChipSelect
                 label={label('Formality', 'formality')}

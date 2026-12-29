@@ -8,6 +8,7 @@ from app.models.clothing_item import ClothingItem
 from app.models.social_post import SocialPost
 from app.models.social_post_comment import SocialPostComment
 from app.models.social_post_like import SocialPostLike
+from app.models.style_signal import StyleSignal
 from app.models.user import User
 from app.models.user_follow import UserFollow
 from app.schemas.closet import ClothingItemResponse
@@ -35,8 +36,9 @@ class SocialService:
         bottom_id: Optional[int],
         shoes_id: Optional[int],
         outerwear_id: Optional[int],
+        dress_id: Optional[int] = None,
     ) -> None:
-        ids = [i for i in [top_id, bottom_id, shoes_id, outerwear_id] if i is not None]
+        ids = {i for i in [top_id, bottom_id, shoes_id, outerwear_id, dress_id] if i is not None}
         if not ids:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -78,6 +80,7 @@ class SocialService:
             bottom=ClothingItemResponse.model_validate(post.bottom) if post.bottom else None,
             shoes=ClothingItemResponse.model_validate(post.shoes) if post.shoes else None,
             outerwear=ClothingItemResponse.model_validate(post.outerwear) if post.outerwear else None,
+            dress=ClothingItemResponse.model_validate(post.dress) if post.dress else None,
             reactions_count=post.reactions_count or 0,
             comments_count=post.comments_count or 0,
             liked_by_me=liked_by_me,
@@ -94,6 +97,7 @@ class SocialService:
             joinedload(SocialPost.bottom),
             joinedload(SocialPost.shoes),
             joinedload(SocialPost.outerwear),
+            joinedload(SocialPost.dress),
         )
 
     @staticmethod
@@ -132,7 +136,7 @@ class SocialService:
             allowed = following | {viewer_id}
             query = query.filter(SocialPost.user_id.in_(allowed))
 
-        posts = query.order_by(SocialPost.created_at.desc()).offset(offset).limit(limit).all()
+        posts = query.order_by(SocialPost.created_at.desc(), SocialPost.id.desc()).offset(offset).limit(limit).all()
 
         liked_ids: set[int] = set()
         following_ids: set[int] = set()
@@ -195,6 +199,7 @@ class SocialService:
             bottom_id=payload.bottom_id,
             shoes_id=payload.shoes_id,
             outerwear_id=payload.outerwear_id,
+            dress_id=payload.dress_id,
         )
         photo_url = None
         if photo_bytes:
@@ -214,6 +219,7 @@ class SocialService:
             bottom_id=payload.bottom_id,
             shoes_id=payload.shoes_id,
             outerwear_id=payload.outerwear_id,
+            dress_id=payload.dress_id,
             photo_url=photo_url,
         )
         db.add(post)
@@ -227,6 +233,7 @@ class SocialService:
             bottom_id=payload.bottom_id,
             shoes_id=payload.shoes_id,
             outerwear_id=payload.outerwear_id,
+            dress_id=payload.dress_id,
             post_id=post.id,
             occasion=occasion,
         )
@@ -240,6 +247,10 @@ class SocialService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
         if post.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your post.")
+        # Style history outlives the post it came from.
+        db.query(StyleSignal).filter(StyleSignal.post_id == post_id).update(
+            {StyleSignal.post_id: None}, synchronize_session=False
+        )
         db.delete(post)
         db.commit()
 
@@ -270,6 +281,7 @@ class SocialService:
                 bottom_id=post.bottom_id,
                 shoes_id=post.shoes_id,
                 outerwear_id=post.outerwear_id,
+                dress_id=post.dress_id,
                 post_id=post.id,
                 occasion=post.occasion,
             )

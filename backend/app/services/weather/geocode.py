@@ -10,6 +10,12 @@ _GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
 
 def geocode_destination(destination: str) -> tuple[float, float, str]:
+    lat, lon, label, _ = geocode_place(destination)
+    return lat, lon, label
+
+
+def geocode_place(destination: str) -> tuple[float, float, str, str]:
+    """Coordinates, display label and IANA time zone for a place name."""
     params = {"name": destination.strip(), "count": 5, "language": "en", "format": "json"}
     with httpx.Client(timeout=settings.WEATHER_API_TIMEOUT_SEC) as client:
         response = client.get(_GEOCODE_URL, params=params)
@@ -23,4 +29,4 @@ def geocode_destination(destination: str) -> tuple[float, float, str]:
     label = ", ".join(
         part for part in (best.get("name"), best.get("admin1"), best.get("country")) if part
     )
-    return float(best["latitude"]), float(best["longitude"]), label
+    return float(best["latitude"]), float(best["longitude"]), label, best.get("timezone") or "UTC"

@@ -7,7 +7,9 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.fashion.knowledge import gap_priorities
+from app.models.closet_listing import ClosetListing
 from app.models.clothing_item import ClothingItem
+from app.models.listing_interest import ListingInterest
 from app.models.outfit_feedback import OutfitFeedback
 from app.models.social_post import SocialPost
 from app.models.style_signal import StyleSignal
@@ -37,6 +39,38 @@ _GAP_TITLES = {
     "top": "Tops gap",
     "outerwear": "Layers gap",
 }
+
+
+_FEEDBACK_SLOTS = ("top_id", "bottom_id", "shoes_id", "outerwear_id", "dress_id")
+_ITEM_REFERENCES = (
+    (OutfitFeedback, _FEEDBACK_SLOTS),
+    (StyleSignal, (*_FEEDBACK_SLOTS, "replaced_item_id")),
+    (SocialPost, _FEEDBACK_SLOTS),
+)
+
+
+def forget_items(db: Session, item_ids: List[int]) -> None:
+    """Clears every pointer at these items so they can be deleted. Not limited to
+    the owner: liking someone's post records their clothes in your history."""
+    if not item_ids:
+        return
+    for model, columns in _ITEM_REFERENCES:
+        for name in columns:
+            column = getattr(model, name)
+            db.query(model).filter(column.in_(item_ids)).update(
+                {column: None}, synchronize_session=False
+            )
+    listing_ids = [
+        row[0]
+        for row in db.query(ClosetListing.id).filter(ClosetListing.clothing_item_id.in_(item_ids))
+    ]
+    if listing_ids:
+        db.query(ListingInterest).filter(ListingInterest.listing_id.in_(listing_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(ClosetListing).filter(ClosetListing.id.in_(listing_ids)).delete(
+            synchronize_session=False
+        )
 
 
 def _now() -> datetime:
@@ -70,6 +104,9 @@ class ClosetService:
     @staticmethod
     def create_item(db: Session, user_id: int, payload: ClothingItemCreate):
         data = payload.model_dump()
+        cut = {k: v for k, v in (data.pop("cut", None) or {}).items() if v}
+        if cut:
+            data["ai_metadata"] = {**(data.get("ai_metadata") or {}), "cut": cut}
         if data.get("tags") is None:
             data["tags"] = []
         item = ClothingItem(user_id=user_id, **data)
@@ -83,6 +120,10 @@ class ClosetService:
     def update_item(db: Session, user_id: int, item_id: int, payload: ClothingItemUpdate):
         item = ClosetService.get_item(db, user_id, item_id)
         update_data = payload.model_dump(exclude_unset=True)
+        if "cut" in update_data:
+            cut = {k: v for k, v in (update_data.pop("cut") or {}).items() if v}
+            # A new dict, so SQLAlchemy notices the JSON changed.
+            item.ai_metadata = {**(item.ai_metadata or {}), "cut": cut or None}
         photo_changed = any(
             key in update_data and update_data[key] != getattr(item, key)
             for key in ("image_url", "thumbnail_url")
@@ -101,6 +142,7 @@ class ClosetService:
     @staticmethod
     def delete_item(db: Session, user_id: int, item_id: int):
         item = ClosetService.get_item(db, user_id, item_id)
+        forget_items(db, [item.id])
         db.delete(item)
         db.commit()
 
@@ -147,6 +189,7 @@ class ClosetService:
                     SocialPost.bottom_id == item_id,
                     SocialPost.shoes_id == item_id,
                     SocialPost.outerwear_id == item_id,
+                    SocialPost.dress_id == item_id,
                 )
             )
             .count()
@@ -166,6 +209,7 @@ class ClosetService:
                 bottom=preview.get("bottom"),
                 shoes=preview.get("shoes"),
                 outerwear=preview.get("outerwear"),
+                dress=preview.get("dress"),
             )
 
         return ClosetItemContext(

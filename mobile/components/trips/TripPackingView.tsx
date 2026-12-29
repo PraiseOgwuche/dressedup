@@ -33,6 +33,7 @@ export function TripPackingView({ plan, onReshuffleDay, reshufflingDay = null }:
             bottom={day.bottom}
             shoes={day.shoes}
             outerwear={day.outerwear}
+            dress={day.dress}
           />
           {onReshuffleDay ? (
             <Pressable

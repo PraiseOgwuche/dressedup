@@ -5,7 +5,7 @@ export const API_CONFIG = {
     process.env.EXPO_PUBLIC_API_BASE_URL ||
     (__DEV__
       ? 'http://localhost:8000' // Use your local IP for physical device: 'http://192.168.x.x:8000'
-      : 'https://your-production-api.com'),
+      : 'https://dressedup-backend.onrender.com'),
   API_VERSION: '/api/v1',
   // Render free tier cold starts can take 30–60s.
   TIMEOUT: 60000,

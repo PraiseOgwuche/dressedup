@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Alert,
   FlatList,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -68,10 +67,6 @@ export default function FeedScreen() {
       refreshActivity();
     }, [loadFeed, refreshActivity]),
   );
-
-  useEffect(() => {
-    loadFeed();
-  }, [scope]);
 
   const toggleLike = async (postId: number) => {
     setLikingId(postId);

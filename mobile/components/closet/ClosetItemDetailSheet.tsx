@@ -14,7 +14,11 @@ import { mediaUrl, TAXONOMY } from '../../constants/config';
 import { THEME, FONTS, SHADOW, utilityTitle } from '../../constants/theme';
 import { closetAPI } from '../../services/api';
 import { getApiErrorMessage } from '../../services/errors';
+import { resolveAvatar } from '../../constants/avatar';
+import { useAuthStore } from '../../store/authStore';
 import { ClosetItem, ClosetItemContext } from '../../types';
+import { AvatarOutfit, AvatarSlot } from '../../utils/avatarOutfit';
+import { AvatarStage } from '../avatar/AvatarStage';
 import { Button } from '../ui/Button';
 import { ChipSelect } from '../ui/ChipSelect';
 
@@ -35,6 +39,21 @@ function wearLine(item: ClosetItem): string {
   return `${worn} · ${item.wears_since_wash}/${limit} since wash`;
 }
 
+const SLOT_BY_CATEGORY: Record<string, AvatarSlot> = {
+  top: 'top', bottom: 'bottom', dress: 'dress', outerwear: 'outerwear', footwear: 'shoes',
+  headwear: 'headwear', bag: 'bag', accessory: 'accessory',
+};
+
+/** The item with whatever we'd pair it with, for trying on. */
+function tryOnOutfit(item: ClosetItem, context: ClosetItemContext | null): AvatarOutfit | null {
+  const slot = SLOT_BY_CATEGORY[item.category] ?? (context?.slot as AvatarSlot | undefined);
+  if (!slot || !Object.values(SLOT_BY_CATEGORY).includes(slot)) return null;
+  const { top, bottom, shoes, outerwear, dress } = context?.pair_preview ?? {};
+  // Trying on a top or bottom means not wearing a dress over it.
+  const base = slot === 'top' || slot === 'bottom' ? { top, bottom, shoes, outerwear } : { top, bottom, shoes, outerwear, dress };
+  return { ...base, [slot]: item };
+}
+
 function pieceLabel(piece?: ClosetItem | null): string {
   if (!piece) return '—';
   return piece.name;
@@ -53,6 +72,11 @@ export function ClosetItemDetailSheet({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tryingOn, setTryingOn] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const avatarConfig = useAuthStore((s) => s.user?.avatar_config);
+
+  useEffect(() => setTryingOn(false), [visible, item?.id]);
 
   useEffect(() => {
     if (!visible || !item) {
@@ -86,6 +110,7 @@ export function ClosetItemDetailSheet({
   const cutout = Boolean(display.thumbnail_url?.includes('/cutouts/'));
   const tags = display.tags ?? [];
   const pair = context?.pair_preview;
+  const outfit = avatarFailed ? null : tryOnOutfit(display, context);
 
   const run = async (action: () => Promise<void> | void) => {
     setBusy(true);
@@ -104,8 +129,18 @@ export function ClosetItemDetailSheet({
             <Text style={styles.closeText}>Close</Text>
           </Pressable>
 
-          <View style={[styles.hero, cutout && styles.heroCutout]}>
-            {thumb ? (
+          <View style={[styles.hero, cutout && !tryingOn && styles.heroCutout]}>
+            {tryingOn && outfit ? (
+              <AvatarStage
+                avatar={resolveAvatar(avatarConfig)}
+                outfit={outfit}
+                style={styles.stage}
+                onFailed={() => {
+                  setAvatarFailed(true);
+                  setTryingOn(false);
+                }}
+              />
+            ) : thumb ? (
               <Image source={{ uri: thumb }} style={styles.heroImage} resizeMode={cutout ? 'contain' : 'cover'} />
             ) : (
               <View style={styles.heroPlaceholder}>
@@ -113,6 +148,15 @@ export function ClosetItemDetailSheet({
               </View>
             )}
           </View>
+
+          {outfit ? (
+            <Button
+              title={tryingOn ? 'Show the photo' : 'See it on my avatar'}
+              variant="outline"
+              onPress={() => setTryingOn((on) => !on)}
+            />
+          ) : null}
+          {avatarFailed ? <Text style={styles.hint}>The 3D avatar couldn&apos;t start on this phone.</Text> : null}
 
           <Text style={styles.title}>{display.name}</Text>
           <Text style={styles.meta}>
@@ -150,8 +194,14 @@ export function ClosetItemDetailSheet({
               <Text style={styles.sectionLabel}>Pair with</Text>
               <Text style={styles.pairTitle}>{pair.title}</Text>
               {pair.rationale ? <Text style={styles.pairBody}>{pair.rationale}</Text> : null}
-              <Text style={styles.pairLine}>Top · {pieceLabel(pair.top)}</Text>
-              <Text style={styles.pairLine}>Bottom · {pieceLabel(pair.bottom)}</Text>
+              {pair.dress ? (
+                <Text style={styles.pairLine}>Dress · {pieceLabel(pair.dress)}</Text>
+              ) : (
+                <>
+                  <Text style={styles.pairLine}>Top · {pieceLabel(pair.top)}</Text>
+                  <Text style={styles.pairLine}>Bottom · {pieceLabel(pair.bottom)}</Text>
+                </>
+              )}
               <Text style={styles.pairLine}>Shoes · {pieceLabel(pair.shoes)}</Text>
               {pair.outerwear ? (
                 <Text style={styles.pairLine}>Layer · {pieceLabel(pair.outerwear)}</Text>
@@ -211,6 +261,7 @@ const styles = StyleSheet.create({
     ...SHADOW.soft,
   },
   heroCutout: { backgroundColor: THEME.brand.mist, padding: 16 },
+  stage: { flex: 1 },
   heroImage: { width: '100%', height: '100%' },
   heroPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   heroEmoji: { fontSize: 64 },

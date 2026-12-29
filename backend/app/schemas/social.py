@@ -16,6 +16,7 @@ class SocialPostCreate(BaseModel):
     bottom_id: Optional[int] = None
     shoes_id: Optional[int] = None
     outerwear_id: Optional[int] = None
+    dress_id: Optional[int] = None
 
 
 class SocialPostResponse(BaseModel):
@@ -30,6 +31,7 @@ class SocialPostResponse(BaseModel):
     bottom: Optional[ClothingItemResponse] = None
     shoes: Optional[ClothingItemResponse] = None
     outerwear: Optional[ClothingItemResponse] = None
+    dress: Optional[ClothingItemResponse] = None
     reactions_count: int
     comments_count: int
     liked_by_me: bool = False

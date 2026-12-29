@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     # Default Anthropic vision model; images are downscaled to control cost.
     VISION_MODEL: str = "claude-haiku-4-5"
     VISION_MAX_IMAGE_PX: int = 768
-    VISION_MAX_OUTPUT_TOKENS: int = 600
+    VISION_MAX_OUTPUT_TOKENS: int = 900
 
     # Optional LLM stylist notes + shop gap insights (reuses ANTHROPIC_API_KEY).
     STYLIST_PROVIDER: str = "stub"
@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # Bulk scan: cap items per batch (bounds token spend) and parallelism for speed.
     MAX_BATCH_ITEMS: int = 15
     INGEST_CONCURRENCY: int = 4
+    # Whole-closet import: background workers (0 turns them off) and photos per upload.
+    # Each worker holds a photo and the cutout model in memory; 1 suits a 512 MB server.
+    IMPORT_WORKERS: int = 1
+    IMPORT_UPLOAD_CHUNK: int = 6
     # Flat-lay scan: max distinct items detected in one photo.
     MAX_MULTI_ITEMS_PER_PHOTO: int = 8
     # Multi-item tool JSON is large (attrs + bbox × N); 1200 often truncates mid-call.

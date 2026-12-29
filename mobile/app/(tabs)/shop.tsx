@@ -3,7 +3,6 @@ import {
   Alert,
   FlatList,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -60,6 +59,8 @@ export default function ShopScreen() {
   const [myInterests, setMyInterests] = useState<MyListingInterest[]>([]);
   const [passFilter, setPassFilter] = useState<ListingType | ''>('');
   const [search, setSearch] = useState('');
+  // What was typed once typing stops, so each letter isn't its own request.
+  const [query, setQuery] = useState('');
   const [passLoading, setPassLoading] = useState(false);
   const [listModalOpen, setListModalOpen] = useState(false);
   const [interestsListing, setInterestsListing] = useState<ClosetListing | null>(null);
@@ -97,7 +98,7 @@ export default function ShopScreen() {
       const [browseResult, mineResult, interestedResult] = await Promise.allSettled([
         marketplaceAPI.browse({
           listing_type: passFilter || undefined,
-          q: search.trim() || undefined,
+          q: query || undefined,
         }),
         marketplaceAPI.mine(),
         marketplaceAPI.myInterests(),
@@ -124,7 +125,12 @@ export default function ShopScreen() {
     } finally {
       setPassLoading(false);
     }
-  }, [passFilter, search]);
+  }, [passFilter, query]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const handleListingCreated = useCallback(async () => {
     setPassMode('mine');
@@ -140,14 +146,6 @@ export default function ShopScreen() {
       else loadPassItOn();
     }, [section, loadPicks, loadPassItOn]),
   );
-
-  useEffect(() => {
-    if (section === 'picks') loadPicks();
-  }, [pickCategory, loadPicks, section]);
-
-  useEffect(() => {
-    if (section === 'passiton') loadPassItOn();
-  }, [passFilter, search, section, loadPassItOn]);
 
   const trackStyle = useCallback((payload: Parameters<typeof styleAPI.track>[0]) => {
     void styleAPI.track(payload).catch(() => {
@@ -221,7 +219,7 @@ export default function ShopScreen() {
         !pickLoading ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>🛍️</Text>
-            <Text style={styles.emptyTitle}>Build your closet first</Text>
+            <Text style={styles.emptyTitle}>{pickCategory ? 'No picks here yet' : 'Build your closet first'}</Text>
             <Text style={styles.emptyBody}>
               Add a few tops and bottoms — we score curated picks by how many new outfits they unlock.
             </Text>

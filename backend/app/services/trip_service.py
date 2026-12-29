@@ -144,6 +144,7 @@ class TripService:
                 getattr(lock, "bottom_id", None),
                 getattr(lock, "shoes_id", None),
                 getattr(lock, "outerwear_id", None),
+                getattr(lock, "dress_id", None),
             ):
                 if item_id and item_id in closet:
                     used_ids.add(item_id)
@@ -157,6 +158,7 @@ class TripService:
                 getattr(lock, "bottom_id", None),
                 getattr(lock, "shoes_id", None),
                 getattr(lock, "outerwear_id", None),
+                getattr(lock, "dress_id", None),
             ):
                 if item_id:
                     avoid_for_reshuffle.add(item_id)
@@ -193,7 +195,7 @@ class TripService:
                     "bottom": _locked("bottom"),
                     "shoes": _locked("shoes"),
                     "outerwear": _locked("outerwear"),
-                    "dress": None,
+                    "dress": _locked("dress"),
                 }
                 rationale = None
             else:

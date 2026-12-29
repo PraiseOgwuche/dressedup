@@ -86,3 +86,20 @@ Benchmark contract and rollout notes: [`backend/benchmarks/`](./backend/benchmar
 | Alembic revision mismatch | `python scripts/repair_alembic_version.py` then `alembic upgrade head` |
 | App cannot reach API | Same Wi‑Fi, API bound to `0.0.0.0`, fresh IP in `mobile/.env` |
 | Push notifications | Requires an EAS **development** or TestFlight build (not Expo Go). Build: `cd mobile && npx eas-cli build --platform ios --profile development`, install from the Expo link, open the dev client, enable notifications under You / routine, then `POST /api/v1/notifications/test` while logged in. |
+
+## 3D avatar
+
+The avatar is a self-contained page that runs inside a web view. Its source is in `mobile/avatar-engine/src`; the app loads the built file, `mobile/assets/avatar/engine.html`.
+
+After changing the source, rebuild it and commit the result:
+
+```
+cd mobile
+npm run avatar
+```
+
+`node avatar-engine/scripts/shoot.js out.png shots.json` renders it in headless Chrome, for checking changes by eye.
+
+## Whole-closet import
+
+The phone sends photos a few at a time to `/api/v1/closet/imports`. The server sorts them in the background and resumes after a restart. Uncertain items are added with a Review badge; duplicates and unreadable photos wait for a decision. It needs `VISION_PROVIDER=anthropic`, and makes one vision call per photo.

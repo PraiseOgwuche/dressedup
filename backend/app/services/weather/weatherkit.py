@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 from jose import jwt
 
 from app.config import settings
-from app.services.weather.geocode import geocode_destination
+from app.services.weather.geocode import geocode_place
 from app.services.weather.types import (
     DailyWeather,
     ForecastResult,
@@ -45,13 +46,14 @@ class WeatherKitProvider:
                 "and WEATHERKIT_PRIVATE_KEY (or WEATHERKIT_PRIVATE_KEY_PATH)."
             )
 
-        lat, lon, place_label = geocode_destination(destination)
+        lat, lon, place_label, zone_name = geocode_place(destination)
+        zone = _zone(zone_name)
         token = _build_weatherkit_jwt()
         params = {
             "dataSets": "forecastDaily",
-            "dailyStart": _weatherkit_datetime(start),
-            "dailyEnd": _weatherkit_datetime(end, end_of_day=True),
-            "timezone": "auto",
+            "dailyStart": _weatherkit_datetime(start, zone),
+            "dailyEnd": _weatherkit_datetime(end + timedelta(days=1), zone),
+            "timezone": zone.key,
         }
         url = f"{_WEATHERKIT_BASE}/en/{lat}/{lon}"
         headers = {"Authorization": f"Bearer {token}"}
@@ -67,7 +69,7 @@ class WeatherKitProvider:
 
         forecast: list[DailyWeather] = []
         for day in days_raw:
-            trip_date = _parse_forecast_date(day.get("forecastStart"))
+            trip_date = _parse_forecast_date(day.get("forecastStart"), zone)
             if trip_date is None:
                 continue
             if trip_date < start or trip_date > end:
@@ -110,21 +112,28 @@ def _float_or(value, default: float) -> float:
         return default
 
 
-def _weatherkit_datetime(day: date, *, end_of_day: bool = False) -> str:
-    if end_of_day:
-        dt = datetime(day.year, day.month, day.day, 23, 59, 59, tzinfo=timezone.utc)
-    else:
-        dt = datetime(day.year, day.month, day.day, 0, 0, 0, tzinfo=timezone.utc)
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+def _zone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except Exception:
+        return ZoneInfo("UTC")
 
 
-def _parse_forecast_date(raw: str | None) -> date | None:
+def _weatherkit_datetime(day: date, zone: ZoneInfo) -> str:
+    """Local midnight at the destination, expressed in UTC."""
+    local = datetime(day.year, day.month, day.day, tzinfo=zone)
+    return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse_forecast_date(raw: str | None, zone: ZoneInfo | None = None) -> date | None:
     if not raw:
         return None
     try:
         if raw.endswith("Z"):
             raw = raw.replace("Z", "+00:00")
-        return datetime.fromisoformat(raw).date()
+        moment = datetime.fromisoformat(raw)
+        # Midnight in Tokyo is still yesterday in UTC, so read it on local clocks.
+        return (moment.astimezone(zone) if zone and moment.tzinfo else moment).date()
     except ValueError:
         try:
             return date.fromisoformat(raw[:10])

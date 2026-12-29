@@ -13,6 +13,7 @@ from app.models.closet_listing import ClosetListing
 from app.models.listing_interest import ListingInterest
 from app.models.style_signal import StyleSignal
 from app.models.user_feed_state import UserFeedState
+from app.models.closet_import import ClosetImport, ClosetImportPhoto
 
 __all__ = [
     "User",
@@ -30,4 +31,6 @@ __all__ = [
     "ListingInterest",
     "StyleSignal",
     "UserFeedState",
+    "ClosetImport",
+    "ClosetImportPhoto",
 ]

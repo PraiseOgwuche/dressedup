@@ -70,6 +70,11 @@ class ClothingItem(Base):
     user = relationship("User", back_populates="closet_items")
 
     @property
+    def cut(self) -> dict | None:
+        """How the garment is made (sleeve, neckline, length…); tailors it on the avatar."""
+        return (self.ai_metadata or {}).get("cut")
+
+    @property
     def effective_wear_limit(self) -> int | None:
         """Wears-before-wash in effect: per-item override, else category default.
         None means this item is not laundered by wear (e.g. jewelry)."""

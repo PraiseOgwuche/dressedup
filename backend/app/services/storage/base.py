@@ -12,3 +12,6 @@ class StorageProvider(ABC):
     def save(self, data: bytes, *, ext: str, subdir: str = "") -> str:
         """Store bytes and return a fetchable URL (absolute or app-relative)."""
         raise NotImplementedError
+
+    def delete(self, url: str) -> None:
+        """Best-effort removal of something `save` returned. Never raises."""

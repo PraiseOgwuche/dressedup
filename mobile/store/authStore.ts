@@ -12,6 +12,8 @@ import {
   markBiometricPromptSeen,
   setBiometricUnlockEnabled,
 } from '../services/biometrics';
+import { useClosetStore } from './closetStore';
+import { useImportStore } from './importStore';
 import { User, LoginCredentials, RegisterData } from '../types';
 
 interface AuthState {
@@ -38,8 +40,14 @@ interface AuthState {
   disableBiometricUnlock: () => Promise<void>;
   declineBiometricEnrollment: () => Promise<void>;
   refreshBiometricState: () => Promise<void>;
-  updateAvatarUrl: (avatarUrl: string | null) => Promise<void>;
+  updateProfile: (changes: Partial<Pick<User, 'full_name' | 'avatar_config'>>) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   clearError: () => void;
+}
+
+/** Only the server saying so ends a session; a dropped connection doesn't. */
+function sessionEnded(error: any): boolean {
+  return [401, 403, 404].includes(error?.response?.status);
 }
 
 async function afterSuccessfulAuth(
@@ -145,6 +153,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     await SecureStore.deleteItemAsync('access_token');
     await clearBiometricPreferences();
+    // The next person to sign in on this phone starts with their own closet.
+    useClosetStore.setState({ items: [], laundry: null });
+    useImportStore.getState().reset();
     set({
       user: null,
       isAuthenticated: false,
@@ -156,7 +167,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loadUser: async () => {
-    set({ isLoading: true });
+    set({ isLoading: true, error: null });
     try {
       await get().refreshBiometricState();
       const token = await SecureStore.getItemAsync('access_token');
@@ -188,12 +199,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         needsUnlock: false,
       });
     } catch (error) {
-      await SecureStore.deleteItemAsync('access_token');
+      const offline = !sessionEnded(error);
+      if (!offline) await SecureStore.deleteItemAsync('access_token');
       set({
         user: null,
         isAuthenticated: false,
         isLoading: false,
-        needsUnlock: false,
+        // Still signed in, just not reachable: the unlock screen offers a retry.
+        needsUnlock: offline,
+        error: offline ? "Can't reach MyClosetPal. Check your connection and try again." : null,
       });
     }
   },
@@ -219,13 +233,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         needsUnlock: false,
       });
       return true;
-    } catch {
-      await SecureStore.deleteItemAsync('access_token');
+    } catch (error) {
+      const offline = !sessionEnded(error);
+      if (!offline) await SecureStore.deleteItemAsync('access_token');
       set({
         user: null,
         isAuthenticated: false,
         isLoading: false,
-        needsUnlock: false,
+        // Still signed in, just not reachable: the unlock screen offers a retry.
+        needsUnlock: offline,
+        error: offline ? "Can't reach MyClosetPal. Check your connection and try again." : null,
       });
       return false;
     }
@@ -273,9 +290,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ shouldOfferBiometricEnrollment: false });
   },
 
-  updateAvatarUrl: async (avatarUrl) => {
-    const user = await authAPI.updateProfile({ avatar_url: avatarUrl });
+  updateProfile: async (changes) => {
+    const user = await authAPI.updateProfile(changes);
     set({ user });
+  },
+
+  deleteAccount: async () => {
+    await authAPI.deleteAccount();
+    await get().logout();
   },
 
   clearError: () => set({ error: null }),

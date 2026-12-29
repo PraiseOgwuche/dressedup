@@ -1,7 +1,26 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
+
+
+class GarmentCut(BaseModel):
+    """How a garment is made. Every field is optional; the avatar fills gaps from
+    the item's type. Values mirror `Cut` in mobile/avatar-engine/src/spec.ts."""
+
+    sleeve: Optional[Literal["none", "cap", "short", "elbow", "three-quarter", "long"]] = None
+    neckline: Optional[
+        Literal["crew", "v", "scoop", "square", "turtle", "boat", "strapless", "halter", "strappy"]
+    ] = None
+    collar: Optional[Literal["none", "shirt", "polo", "lapel", "stand", "hood"]] = None
+    front: Optional[Literal["closed", "open", "buttoned", "zip"]] = None
+    length: Optional[Literal["cropped", "waist", "hip", "thigh", "knee", "midi", "ankle"]] = None
+    leg: Optional[Literal["skinny", "slim", "straight", "wide", "flare", "jogger"]] = None
+    silhouette: Optional[Literal["fitted", "straight", "a-line", "full"]] = None
+    toe: Optional[Literal["round", "pointed", "square", "open"]] = None
+    heel: Optional[Literal["flat", "low", "mid", "high", "platform"]] = None
+    shaft: Optional[Literal["low", "ankle", "calf", "knee"]] = None
+    view: Optional[Literal["flat", "hanger", "worn", "folded", "angled"]] = None
 
 
 class ClothingItemBase(BaseModel):
@@ -31,6 +50,7 @@ class ClothingItemCreate(ClothingItemBase):
     confidence: Optional[dict[str, float]] = None
     needs_review: bool = False
     ai_metadata: Optional[dict] = None
+    cut: Optional[GarmentCut] = None
 
 
 class ClothingItemUpdate(BaseModel):
@@ -54,6 +74,7 @@ class ClothingItemUpdate(BaseModel):
     is_clean: Optional[bool] = None
     times_worn: Optional[int] = Field(default=None, ge=0)
     needs_review: Optional[bool] = None
+    cut: Optional[GarmentCut] = None
 
 
 class ClothingItemResponse(ClothingItemBase):
@@ -67,6 +88,7 @@ class ClothingItemResponse(ClothingItemBase):
     effective_wear_limit: Optional[int] = None
     source: str
     needs_review: bool
+    cut: Optional[dict] = None
     created_at: datetime
 
     class Config:
@@ -90,6 +112,7 @@ class ClosetPairPreview(BaseModel):
     bottom: Optional[ClothingItemResponse] = None
     shoes: Optional[ClothingItemResponse] = None
     outerwear: Optional[ClothingItemResponse] = None
+    dress: Optional[ClothingItemResponse] = None
 
 
 class ClosetItemContext(BaseModel):

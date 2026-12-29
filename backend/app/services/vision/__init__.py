@@ -26,4 +26,9 @@ def get_vision_provider() -> VisionProvider:
     return StubVisionProvider()
 
 
-__all__ = ["VisionProvider", "get_vision_provider"]
+def vision_is_live() -> bool:
+    """False when photos would get the stub's canned answers."""
+    return not isinstance(get_vision_provider(), StubVisionProvider)
+
+
+__all__ = ["VisionProvider", "get_vision_provider", "vision_is_live"]

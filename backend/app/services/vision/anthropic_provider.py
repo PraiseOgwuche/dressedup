@@ -1,12 +1,13 @@
 import base64
 import io
 import logging
-from typing import Optional
+from typing import Optional, get_args
 
 import anthropic
 from PIL import Image
 
 from app.config import settings
+from app.schemas.closet import GarmentCut
 from app.schemas.ingestion import BoundingBox, DraftItem, ReceiptExtract
 from app.services.vision.base import VisionProvider
 from app.taxonomy import (
@@ -39,8 +40,42 @@ _SYSTEM_PROMPT = (
     "the photo into the provided taxonomy and return concise, normalized attributes via "
     "the save_clothing_item tool. Only set `brand`, `material`, or `size` when they are "
     "clearly visible (a printed logo, or a care-label/tag image) — never guess them from "
-    "the fabric. List any fields you are unsure about in `uncertain_fields`."
+    "the fabric. `subcategory` should be the plain garment type, e.g. t-shirt, hoodie, jeans, "
+    "chinos, midi dress, bomber jacket, ankle boots. List any fields you are unsure about in `uncertain_fields`."
 )
+
+# Only fields where the photo can answer; built from the schema so they can't drift.
+_CUT_SCHEMA = {
+    "type": "object",
+    "description": (
+        "How the garment is made, used to sew a 3D copy. Include only the fields that apply "
+        "to this item and that you can see: sleeve/neckline/collar/front for tops, dresses and "
+        "outerwear; length for anything with a hem (where it would end on the body); leg for "
+        "trousers and shorts; silhouette for body or skirt shape; toe/heel/shaft for shoes; "
+        "view for how the item was photographed."
+    ),
+    "properties": {
+        name: {"type": "string", "enum": list(get_args(get_args(field.annotation)[0]))}
+        for name, field in GarmentCut.model_fields.items()
+    },
+}
+
+# Doubt about these changes what the item *is*. A missing brand does not.
+_CORE_FIELDS = {"name", "category", "subcategory", "color", "pattern"}
+
+
+def _needs_review(uncertain: set[str]) -> bool:
+    return bool(uncertain & _CORE_FIELDS)
+
+
+def _parse_cut(raw) -> Optional[GarmentCut]:
+    """Keeps the valid fields; one odd value shouldn't lose the rest."""
+    if not isinstance(raw, dict):
+        return None
+    allowed = {name: spec["enum"] for name, spec in _CUT_SCHEMA["properties"].items()}
+    known = {k: v for k, v in raw.items() if v in allowed.get(k, ())}
+    return GarmentCut(**known) if known else None
+
 
 _TOOL = {
     "name": "save_clothing_item",
@@ -69,6 +104,7 @@ _TOOL = {
                 "description": "All weather conditions the item is comfortable in.",
             },
             "seasons": {"type": "array", "items": {"type": "string", "enum": SEASONS}},
+            "cut": _CUT_SCHEMA,
             "uncertain_fields": {"type": "array", "items": {"type": "string"}},
         },
         "required": ["name", "category"],
@@ -402,8 +438,9 @@ class AnthropicVisionProvider(VisionProvider):
             seasons=data.get("seasons") or [],
             source="label_ocr" if has_label else "photo",
             confidence=confidence,
-            needs_review=bool(uncertain) or not data.get("brand"),
+            needs_review=_needs_review(uncertain),
             bbox=AnthropicVisionProvider._parse_bbox(data.get("bbox")),
+            cut=_parse_cut(data.get("cut")),
         )
 
     @staticmethod
@@ -428,7 +465,7 @@ class AnthropicVisionProvider(VisionProvider):
             purchase_date=purchase_date,
             source="receipt",
             confidence=confidence,
-            needs_review=bool(uncertain) or not data.get("brand"),
+            needs_review=_needs_review(uncertain),
         )
 
     @staticmethod
@@ -450,5 +487,5 @@ class AnthropicVisionProvider(VisionProvider):
             material=data.get("material"),
             source="label_ocr",
             confidence=confidence,
-            needs_review=bool(uncertain) or not data.get("brand"),
+            needs_review=_needs_review(uncertain),
         )

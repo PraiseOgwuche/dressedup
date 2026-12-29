@@ -10,6 +10,7 @@ from app.schemas.user import (
     UserUpdate,
     Token,
 )
+from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
 from app.services.oauth_service import verify_apple_identity_token, verify_google_id_token
 from app.utils.dependencies import get_current_user
@@ -60,5 +61,14 @@ def update_current_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Update profile fields for the signed-in user (e.g. Ready Player Me avatar)."""
+    """Update profile fields for the signed-in user (name and avatar settings)."""
     return AuthService.update_user(db, current_user, payload)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_current_user(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Permanently delete the signed-in user's account, closet and photos."""
+    AccountService.delete_account(db, current_user)

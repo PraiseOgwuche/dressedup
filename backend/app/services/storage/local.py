@@ -20,3 +20,12 @@ class LocalStorageProvider(StorageProvider):
             parts.append(subdir.strip("/"))
         parts.append(filename)
         return "/".join(parts)
+
+    def delete(self, url: str) -> None:
+        prefix = settings.MEDIA_URL_PREFIX.rstrip("/") + "/"
+        if not url.startswith(prefix):
+            return
+        root = Path(settings.MEDIA_DIR).resolve()
+        path = (root / url[len(prefix) :]).resolve()
+        if root in path.parents:
+            path.unlink(missing_ok=True)

@@ -1,3 +1,5 @@
+import type { AvatarConfig } from '../constants/avatar';
+
 export interface User {
   id: number;
   email: string;
@@ -6,6 +8,7 @@ export interface User {
   is_premium: boolean;
   premium_trial_ends_at?: string | null;
   avatar_url?: string | null;
+  avatar_config?: Partial<AvatarConfig> | null;
   created_at: string;
 }
 
@@ -51,6 +54,7 @@ export interface ClosetItem {
   color_hex?: string | null;
   pattern?: string | null;
   material?: string | null;
+  cut?: Record<string, string> | null;
   occasion?: string[] | null;
   formality?: string | null;
   weather_tag?: string[] | null;
@@ -87,6 +91,7 @@ export interface ClosetPairPreview {
   bottom?: ClosetItem | null;
   shoes?: ClosetItem | null;
   outerwear?: ClosetItem | null;
+  dress?: ClosetItem | null;
 }
 
 export interface ClosetItemContext {
@@ -133,6 +138,7 @@ export interface ClosetItemCreate {
   color_hex?: string;
   pattern?: string;
   material?: string;
+  cut?: Record<string, string> | null;
   occasion?: string[];
   formality?: string;
   weather_tag?: string[];
@@ -158,6 +164,7 @@ export interface DraftItem {
   color_hex?: string | null;
   pattern?: string | null;
   material?: string | null;
+  cut?: Record<string, string> | null;
   occasion: string[];
   formality?: string | null;
   weather_tag: string[];
@@ -204,6 +211,29 @@ export interface ReceiptIngestResult {
   merchant?: string | null;
   purchase_date?: string | null;
   entries: MultiIngestEntry[];
+}
+
+export interface ClosetImportPhoto {
+  id: number;
+  status: 'queued' | 'working' | 'done' | 'failed' | 'duplicate';
+  image_url: string;
+  item_ids: number[];
+  error?: string | null;
+}
+
+export interface ClosetImport {
+  id: number;
+  expected: number;
+  received: number;
+  waiting: number;
+  done: number;
+  failed: number;
+  duplicates: number;
+  items_added: number;
+  items_to_review: number;
+  attention: ClosetImportPhoto[];
+  finished: boolean;
+  created_at: string;
 }
 
 export interface OutfitSuggestion {
@@ -353,6 +383,7 @@ export interface SocialPost {
   bottom?: ClosetItem | null;
   shoes?: ClosetItem | null;
   outerwear?: ClosetItem | null;
+  dress?: ClosetItem | null;
   reactions_count: number;
   comments_count: number;
   liked_by_me: boolean;
@@ -397,6 +428,7 @@ export type OutfitSharePayload = {
   bottom?: ClosetItem | null;
   shoes?: ClosetItem | null;
   outerwear?: ClosetItem | null;
+  dress?: ClosetItem | null;
 };
 
 export interface StreakStats {
@@ -458,6 +490,7 @@ export interface TripDayOutfit {
   bottom?: ClosetItem | null;
   shoes?: ClosetItem | null;
   outerwear?: ClosetItem | null;
+  dress?: ClosetItem | null;
 }
 
 export interface TripPackingPlan {

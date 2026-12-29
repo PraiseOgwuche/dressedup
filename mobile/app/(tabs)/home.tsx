@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -30,11 +30,17 @@ import { Button } from '../../components/ui/Button';
 import { ChipSelect } from '../../components/ui/ChipSelect';
 import { CollapsibleSection } from '../../components/ui/CollapsibleSection';
 import { OutfitCard, OutfitSlotKey } from '../../components/OutfitCard';
-import { OutfitHero } from '../../components/OutfitHero';
+import { OutfitHero, OutfitHeroHandle } from '../../components/OutfitHero';
+import { savePicture } from '../../services/avatarPhotos';
 import { ShareFitModal } from '../../components/ShareFitModal';
 import { TripTeaser } from '../../components/trips/TripTeaser';
 
 const firstName = (full?: string) => (full?.trim().split(/\s+/)[0] || 'there');
+
+const greeting = (hour = new Date().getHours()) =>
+  hour < 5 || hour >= 18 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon';
+
+const LOOK_SLOTS = ['top', 'bottom', 'dress', 'shoes', 'outerwear', 'bag', 'accessory', 'headwear'] as const;
 
 const DIRECTION_CHIPS: { id: OutfitDirection['direction']; label: string }[] = [
   { id: 'classic', label: 'Classic' },
@@ -46,7 +52,10 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { items, laundry, fetchItems, fetchLaundry } = useClosetStore();
-  const [suggestion, setSuggestion] = useState<OutfitSuggestion | null>(null);
+  const [look, setLook] = useState<OutfitSuggestion | null>(null);
+  const [worn, setWorn] = useState(false);
+  const [sharePicture, setSharePicture] = useState<string | null>(null);
+  const hero = useRef<OutfitHeroHandle>(null);
   const [occasion, setOccasion] = useState('');
   const [trend, setTrend] = useState('');
   const [weatherTag, setWeatherTag] = useState('');
@@ -68,6 +77,19 @@ export default function HomeScreen() {
   const [directionsLoading, setDirectionsLoading] = useState(false);
   const [activeDirection, setActiveDirection] = useState<OutfitDirection['direction'] | null>(null);
   const { sendMyPlan, consumePendingPlan, loading: routineLoading } = useRoutineStore();
+
+  const setSuggestion = useCallback((next: OutfitSuggestion) => {
+    setLook(next);
+    setWorn(false);
+  }, []);
+
+  // Show each piece as it is in the closet now: edits apply, deleted pieces go.
+  const suggestion = look && { ...look };
+  if (suggestion && items.length) {
+    LOOK_SLOTS.forEach((slot) => {
+      suggestion[slot] = items.find((i) => i.id === look?.[slot]?.id) ?? null;
+    });
+  }
 
   const outfitFeedbackPayload = (outfit: {
     top?: ClosetItem | null;
@@ -109,23 +131,28 @@ export default function HomeScreen() {
     }
   };
 
-  const loadSuggestion = useCallback(async () => {
+  const loadSuggestion = async (
+    changed: { occasion?: string; trend?: string } = {},
+    quiet = false,
+  ) => {
     setIsLoading(true);
     try {
       const response = await outfitAPI.getSuggestion(
-        occasion || undefined,
+        (changed.occasion ?? occasion) || undefined,
         weatherTag || undefined,
         undefined,
-        trend || undefined,
+        (changed.trend ?? trend) || undefined,
       );
       setSuggestion(response);
       setActiveDirection(null);
+      setAskInterpretation(null);
+      loadedOn.current = new Date().toDateString();
     } catch {
-      Alert.alert('Unable to load', 'Could not fetch outfit suggestions yet.');
+      if (!quiet) Alert.alert('Unable to load', 'Could not fetch outfit suggestions yet.');
     } finally {
       setIsLoading(false);
     }
-  }, [occasion, weatherTag, trend]);
+  };
 
   // Direction looks depend on occasion/weather — drop the cache when they change.
   useEffect(() => {
@@ -177,31 +204,34 @@ export default function HomeScreen() {
     }
   };
 
-  const loadPlan = useCallback(async () => {
+  const loadPlan = useCallback(async (quiet = false) => {
     setPlanLoading(true);
     try {
       const response = await outfitAPI.plan(activities, weatherTag || undefined);
       setPlan(response);
     } catch {
-      Alert.alert('Unable to plan', 'Could not build your day plan yet.');
+      if (!quiet) Alert.alert('Unable to plan', 'Could not build your day plan yet.');
     } finally {
       setPlanLoading(false);
     }
   }, [activities, weatherTag]);
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchItems();
-      fetchLaundry();
-      loadSuggestion();
-      const pending = consumePendingPlan();
-      if (pending) {
-        setPlan(pending);
-      } else {
-        loadPlan();
-      }
-    }, [fetchItems, fetchLaundry, loadSuggestion, loadPlan, consumePendingPlan]),
-  );
+  // Coming back to this tab keeps the look on screen. A new one is only picked
+  // on a new day, or when there was nothing to show before.
+  const loadedOn = useRef<string | null>(null);
+  const arrive = () => {
+    fetchItems().catch(() => {});
+    fetchLaundry();
+    const today = new Date().toDateString();
+    const newDay = loadedOn.current !== today;
+    if (newDay || !look || !LOOK_SLOTS.some((slot) => look[slot])) loadSuggestion({}, true);
+    const pending = consumePendingPlan();
+    if (pending) setPlan(pending);
+    else if (newDay || !plan) loadPlan(true);
+  };
+  const latestArrive = useRef(arrive);
+  latestArrive.current = arrive;
+  useFocusEffect(useCallback(() => latestArrive.current(), []));
 
   const handleSendMyPlan = async () => {
     try {
@@ -221,16 +251,18 @@ export default function HomeScreen() {
 
   const wearItems = async (ids: number[]) => {
     await Promise.all(ids.map((id) => closetAPI.wear(id)));
-    await Promise.all([loadSuggestion(), loadPlan()]);
+    // Keep the look on screen: it's what they have on.
+    await Promise.all([fetchItems(), fetchLaundry()]).catch(() => {});
   };
 
-  const promptShareAfterWear = (outfit: OutfitSharePayload) => {
+  const promptShareAfterWear = (outfit: OutfitSharePayload, picture: string | null = null) => {
     Alert.alert('Logged', 'Marked as worn.', [
       { text: 'Done', style: 'cancel' },
       {
         text: 'Share to feed',
         onPress: () => {
           setShareOutfit(outfit);
+          setSharePicture(picture);
           setShareVisible(true);
         },
       },
@@ -247,6 +279,7 @@ export default function HomeScreen() {
       bottom_id: shareOutfit.bottom?.id,
       shoes_id: shareOutfit.shoes?.id,
       outerwear_id: shareOutfit.outerwear?.id,
+      dress_id: shareOutfit.dress?.id,
       caption: payload.caption,
       occasion: occasion || undefined,
       photo: payload.photo,
@@ -270,7 +303,9 @@ export default function HomeScreen() {
     if (!ids.length) return;
     setWearing(true);
     try {
+      const picture = (await hero.current?.snapshot()) ?? null;
       await wearItems(ids);
+      setWorn(true);
       await sendOutfitFeedback(
         {
           top: suggestion?.top,
@@ -286,7 +321,8 @@ export default function HomeScreen() {
         bottom: suggestion?.bottom,
         shoes: suggestion?.shoes,
         outerwear: suggestion?.outerwear,
-      });
+        dress: suggestion?.dress,
+      }, picture ? savePicture(picture).uri : null);
     } catch (error: any) {
       Alert.alert('Error', getApiErrorMessage(error, 'Could not log this outfit.'));
     } finally {
@@ -317,6 +353,7 @@ export default function HomeScreen() {
         bottom: activity.bottom,
         shoes: activity.shoes,
         outerwear: activity.outerwear,
+        dress: activity.dress,
       });
     } catch (error: any) {
       Alert.alert('Error', getApiErrorMessage(error, 'Could not log this outfit.'));
@@ -362,7 +399,7 @@ export default function HomeScreen() {
         {/* —— Editorial hero zone —— */}
         <SafeAreaView edges={['top']} style={styles.editorialZone}>
           <Text style={styles.brand}>MYCLOSETPAL</Text>
-          <Text style={styles.greeting}>Good morning, {firstName(user?.full_name)}</Text>
+          <Text style={styles.greeting}>{greeting()}, {firstName(user?.full_name)}</Text>
           <Text style={styles.heroSubtitle}>
             {items.length > 0
               ? `Today's look · ${items.length} piece${items.length === 1 ? '' : 's'} · ${items.filter((i) => i.is_clean).length} clean`
@@ -378,6 +415,8 @@ export default function HomeScreen() {
             </View>
           ) : (
             <OutfitHero
+              ref={hero}
+              worn={worn}
               top={suggestion?.top}
               bottom={suggestion?.bottom}
               shoes={suggestion?.shoes}
@@ -390,7 +429,7 @@ export default function HomeScreen() {
               stylingNote={suggestion?.styling_note}
               interpretation={askInterpretation}
               loading={isLoading || askLoading}
-              onShuffle={loadSuggestion}
+              onShuffle={() => loadSuggestion()}
               onWore={handleWoreSuggestion}
               woreLoading={wearing}
               onLike={
@@ -499,7 +538,7 @@ export default function HomeScreen() {
               selected={weatherTag}
               onSelect={(v) => setWeatherTag((prev) => (prev === v ? '' : v))}
             />
-            <Button title="Build plan" loading={planLoading} onPress={loadPlan} />
+            <Button title="Build plan" loading={planLoading} onPress={() => loadPlan()} />
             {plan?.activities?.map((activity) => (
               <OutfitCard
                 key={activity.activity}
@@ -528,15 +567,23 @@ export default function HomeScreen() {
               label="Occasion"
               options={TAXONOMY.occasions}
               selected={occasion}
-              onSelect={(v) => setOccasion((prev) => (prev === v ? '' : v))}
+              onSelect={(v) => {
+                const next = occasion === v ? '' : v;
+                setOccasion(next);
+                loadSuggestion({ occasion: next });
+              }}
             />
             <ChipSelect
               label="Vibe"
               options={TAXONOMY.trends}
               selected={trend}
-              onSelect={(v) => setTrend((prev) => (prev === v ? '' : v))}
+              onSelect={(v) => {
+                const next = trend === v ? '' : v;
+                setTrend(next);
+                loadSuggestion({ trend: next });
+              }}
             />
-            <Button title="Regenerate" loading={isLoading} onPress={loadSuggestion} />
+            <Button title="Regenerate" loading={isLoading} onPress={() => loadSuggestion()} />
           </CollapsibleSection>
 
           <TripTeaser user={user} compact />
@@ -546,9 +593,11 @@ export default function HomeScreen() {
         visible={shareVisible}
         outfit={shareOutfit}
         occasion={occasion || undefined}
+        avatarPicture={sharePicture}
         onClose={() => {
           setShareVisible(false);
           setShareOutfit(null);
+          setSharePicture(null);
         }}
         onShare={handleShareFit}
       />

@@ -53,6 +53,10 @@ class AuthService:
                         detail="avatar_url must be a Ready Player Me model URL",
                     )
             user.avatar_url = url
+        if "avatar_config" in data:
+            user.avatar_config = data["avatar_config"]
+        if data.get("full_name"):
+            user.full_name = data["full_name"].strip() or user.full_name
         db.add(user)
         db.commit()
         db.refresh(user)

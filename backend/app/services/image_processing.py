@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.config import settings
 
@@ -98,6 +98,45 @@ def remove_background(data: bytes) -> Optional[bytes]:
     except Exception:
         logger.exception("Background removal failed; keeping original image")
         return None
+
+
+def normalize_photo(data: bytes, max_px: int = 1600) -> tuple[bytes, str]:
+    """Upright, sensibly sized JPEG. Phones store rotation as a tag that later
+    steps ignore, which would otherwise lay clothes on their side."""
+    try:
+        image = Image.open(io.BytesIO(data))
+        image = ImageOps.exif_transpose(image).convert("RGB")
+    except Exception:
+        return data, "jpg"
+    image.thumbnail((max_px, max_px))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=88)
+    return buffer.getvalue(), "jpg"
+
+
+def fingerprint(data: bytes) -> Optional[str]:
+    """Edges (256-bit gradient hash) plus a 4x4 colour grid, as hex."""
+    try:
+        image = Image.open(io.BytesIO(data)).convert("RGB")
+    except Exception:
+        return None
+    grey = list(image.convert("L").resize((17, 16), Image.Resampling.BILINEAR).getdata())
+    bits = 0
+    for y in range(16):
+        for x in range(16):
+            bits = (bits << 1) | (grey[y * 17 + x] > grey[y * 17 + x + 1])
+    colours = image.resize((4, 4), Image.Resampling.BOX).tobytes()
+    return f"{bits:064x}{colours.hex()}"
+
+
+def same_picture(a: Optional[str], b: Optional[str]) -> bool:
+    """True for re-saves and near-identical shots of the same thing. Both parts
+    must agree, so a black and a navy tee in the same pose stay separate."""
+    if not a or not b or len(a) != len(b):
+        return False
+    if (int(a[:64], 16) ^ int(b[:64], 16)).bit_count() > 14:
+        return False
+    return all(abs(p - q) <= 9 for p, q in zip(bytes.fromhex(a[64:]), bytes.fromhex(b[64:])))
 
 
 def crop_normalized(

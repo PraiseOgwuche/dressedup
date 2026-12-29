@@ -74,6 +74,7 @@ async def create_post(
     bottom_id: Optional[int] = Form(None),
     shoes_id: Optional[int] = Form(None),
     outerwear_id: Optional[int] = Form(None),
+    dress_id: Optional[int] = Form(None),
     caption: Optional[str] = Form(None),
     look_name: Optional[str] = Form(None),
     occasion: Optional[str] = Form(None),
@@ -89,6 +90,7 @@ async def create_post(
         bottom_id=bottom_id,
         shoes_id=shoes_id,
         outerwear_id=outerwear_id,
+        dress_id=dress_id,
     )
     photo_bytes, photo_ext = await _read_optional_photo(photo)
     return SocialService.create_post(

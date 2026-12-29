@@ -9,6 +9,7 @@ import {
   ClosetItem,
   ClosetItemCreate,
   ClosetItemContext,
+  ClosetImport,
   ClosetGapsResponse,
   IngestResult,
   BatchIngestResult,
@@ -43,7 +44,6 @@ import {
   EmailIngestResult,
   OutfitFeedbackPayload,
   OutfitSwapOptions,
-  OutfitSlotKey,
   StyleSignalPayload,
   StyleProfile,
 } from '../types';
@@ -150,9 +150,15 @@ export const authAPI = {
     return response.data;
   },
 
-  updateProfile: async (payload: { avatar_url?: string | null }): Promise<User> => {
+  updateProfile: async (
+    payload: Partial<Pick<User, 'full_name' | 'avatar_url' | 'avatar_config'>>,
+  ): Promise<User> => {
     const response = await api.patch<User>('/auth/me', payload);
     return response.data;
+  },
+
+  deleteAccount: async (): Promise<void> => {
+    await api.delete('/auth/me', { timeout: 60000 });
   },
 };
 
@@ -266,6 +272,41 @@ export const closetAPI = {
   laundrySummary: async (): Promise<LaundrySummary> => {
     const response = await api.get<LaundrySummary>('/closet/laundry/summary');
     return response.data;
+  },
+};
+
+/** Whole-closet import: the phone sends photos, the server sorts them. */
+export const importAPI = {
+  start: async (expected: number): Promise<ClosetImport> => {
+    const response = await api.post<ClosetImport>('/closet/imports', { expected });
+    return response.data;
+  },
+  current: async (): Promise<ClosetImport | null> => {
+    const response = await api.get<ClosetImport | null>('/closet/imports/current');
+    return response.data;
+  },
+  addPhotos: async (importId: number, photos: ImageUpload[]): Promise<ClosetImport> => {
+    const form = new FormData();
+    photos.forEach((photo, i) => form.append('photos', toFilePart(photo, `photo-${i}.jpg`) as any));
+    const response = await api.post<{ progress: ClosetImport }>(`/closet/imports/${importId}/photos`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 90000,
+    });
+    return response.data.progress;
+  },
+  uploaded: async (importId: number): Promise<ClosetImport> => {
+    const response = await api.post<ClosetImport>(`/closet/imports/${importId}/uploaded`);
+    return response.data;
+  },
+  resolve: async (importId: number, action: 'add' | 'skip', photoIds?: number[]): Promise<ClosetImport> => {
+    const response = await api.post<ClosetImport>(`/closet/imports/${importId}/resolve`, {
+      action,
+      photo_ids: photoIds,
+    });
+    return response.data;
+  },
+  dismiss: async (importId: number): Promise<void> => {
+    await api.post(`/closet/imports/${importId}/dismiss`);
   },
 };
 
@@ -404,6 +445,7 @@ export const socialAPI = {
     bottom_id?: number;
     shoes_id?: number;
     outerwear_id?: number;
+    dress_id?: number;
     caption?: string;
     look_name?: string;
     occasion?: string;
@@ -414,6 +456,7 @@ export const socialAPI = {
     if (payload.bottom_id != null) form.append('bottom_id', String(payload.bottom_id));
     if (payload.shoes_id != null) form.append('shoes_id', String(payload.shoes_id));
     if (payload.outerwear_id != null) form.append('outerwear_id', String(payload.outerwear_id));
+    if (payload.dress_id != null) form.append('dress_id', String(payload.dress_id));
     if (payload.caption?.trim()) form.append('caption', payload.caption.trim());
     if (payload.look_name?.trim()) form.append('look_name', payload.look_name.trim());
     if (payload.occasion?.trim()) form.append('occasion', payload.occasion.trim());
@@ -560,6 +603,7 @@ export const tripsAPI = {
         bottom_id?: number | null;
         shoes_id?: number | null;
         outerwear_id?: number | null;
+        dress_id?: number | null;
       }>;
     },
   ): Promise<TripPackingPlan> => {

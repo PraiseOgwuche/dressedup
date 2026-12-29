@@ -1,6 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 class UserBase(BaseModel):
     email: EmailStr
@@ -13,7 +13,27 @@ class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
+_HEX = r"^#[0-9a-fA-F]{6}$"
+
+class AvatarLook(BaseModel):
+    skin: str = Field(pattern=_HEX)
+    hair: str = Field(pattern=_HEX)
+    hairStyle: Literal["bald", "buzz", "short", "afro", "bob", "long", "bun"]
+    eyes: str = Field(pattern=_HEX)
+
+class AvatarShape(BaseModel):
+    build: float = Field(ge=0, le=1)
+    weight: float = Field(ge=-1, le=1)
+    muscle: float = Field(ge=-1, le=1)
+    height: float = Field(ge=-1, le=1)
+
+class AvatarConfig(BaseModel):
+    look: AvatarLook
+    shape: AvatarShape
+
 class UserUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    avatar_config: Optional[AvatarConfig] = None
     avatar_url: Optional[str] = Field(default=None, max_length=512)
 
 class AppleAuthRequest(BaseModel):
@@ -29,6 +49,7 @@ class UserResponse(UserBase):
     is_premium: bool
     premium_trial_ends_at: Optional[datetime] = None
     avatar_url: Optional[str] = None
+    avatar_config: Optional[AvatarConfig] = None
     created_at: datetime
 
     class Config:

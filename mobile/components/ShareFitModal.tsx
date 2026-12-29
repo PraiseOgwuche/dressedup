@@ -26,11 +26,13 @@ interface ShareFitModalProps {
   visible: boolean;
   outfit: OutfitSharePayload | null;
   occasion?: string;
+  /** Local file of the avatar in this look, offered as the photo. */
+  avatarPicture?: string | null;
   onClose: () => void;
   onShare: (payload: { caption?: string; photo?: PickedPhoto | null }) => Promise<void>;
 }
 
-export function ShareFitModal({ visible, outfit, occasion, onClose, onShare }: ShareFitModalProps) {
+export function ShareFitModal({ visible, outfit, occasion, avatarPicture, onClose, onShare }: ShareFitModalProps) {
   const [caption, setCaption] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -79,8 +81,12 @@ export function ShareFitModal({ visible, outfit, occasion, onClose, onShare }: S
   if (!outfit) return null;
 
   const slots = [
-    { key: 'top' as const, label: 'Top', item: outfit.top },
-    { key: 'bottom' as const, label: 'Bottom', item: outfit.bottom },
+    ...(outfit.dress
+      ? [{ key: 'dress' as const, label: 'Dress', item: outfit.dress }]
+      : [
+          { key: 'top' as const, label: 'Top', item: outfit.top },
+          { key: 'bottom' as const, label: 'Bottom', item: outfit.bottom },
+        ]),
     { key: 'shoes' as const, label: 'Shoes', item: outfit.shoes },
     { key: 'outerwear' as const, label: 'Layer', item: outfit.outerwear },
   ];
@@ -113,7 +119,16 @@ export function ShareFitModal({ visible, outfit, occasion, onClose, onShare }: S
                   </Pressable>
                 </View>
               ) : (
-                <Button title="Add mirror photo" variant="secondary" onPress={pickPhoto} />
+                <>
+                  {avatarPicture ? (
+                    <Button
+                      title="Use my avatar picture"
+                      variant="secondary"
+                      onPress={() => setPhoto({ uri: avatarPicture, name: 'avatar.jpg', mimeType: 'image/jpeg' })}
+                    />
+                  ) : null}
+                  <Button title="Add mirror photo" variant="secondary" onPress={pickPhoto} />
+                </>
               )}
 
               <Input
