@@ -1,5 +1,5 @@
 import { ResolvedBody, Rig } from './body';
-import { EDGE, Mesh, Trim } from './pattern';
+import { EDGE, Mesh, Trim, nearest } from './pattern';
 import { ClothPattern } from './spec';
 
 export type Air = { x: number; y: number; z: number };
@@ -36,6 +36,8 @@ export class Cloth {
   /** How far out a covered layer may move before the one above gets in the way. */
   readonly ceiling: Float32Array;
   private readonly capsules: Capsule[];
+  /** Collars and hoods: each point, and the cloth beneath that carries it. */
+  private readonly trims: { i: number; on: [number, number][] }[] = [];
   /** Shrinks the leg shapes where a skirt leaves the body, so it falls without a ledge. */
   private readonly ease: Float32Array;
   private readonly gap: Float32Array;
@@ -91,7 +93,8 @@ export class Cloth {
       }
       if (v.edge & EDGE.front) reach += 0.012;
       if (v.hang > 0) {
-        reach = 0.02 + v.hang * (0.16 + pat.flare * 0.32) + (pat.front === 'open' ? v.hang * 0.1 : 0);
+        // Carries on from the cloth above, or that would sag over this and bunch up.
+        reach = Math.max(0.02, reach) + v.hang * (0.16 + pat.flare * 0.32) + (pat.front === 'open' ? v.hang * 0.1 : 0);
         this.free[i] = 1;
       }
       // Seams that carry the weight stay where the body holds them.
@@ -136,6 +139,11 @@ export class Cloth {
     this.bendLen = Float32Array.from({ length: B.length / 2 }, (_, i) => dist(B[i * 2], B[i * 2 + 1]) * slack);
 
     this.capsules = mesh.v.some((v) => v.hang > 0) ? legCapsules(body, 0.017 + (pat.layer === 2 ? legRoom : 0)) : [];
+    // Trims are added last, so indices into the cloth proper line up.
+    const cloth = mesh.v.filter((v) => !v.trim);
+    mesh.v.forEach((v, i) => {
+      if (v.trim) this.trims.push({ i, on: nearest(cloth, v.p, 5) });
+    });
     const leaves = mesh.v.reduce((m, v) => (v.hang > 0 ? Math.max(m, v.p[1]) : m), -Infinity);
     this.ease = Float32Array.from(mesh.v, (v) => {
       if (v.hang <= 0) return 0;
@@ -227,7 +235,20 @@ export class Cloth {
         this.solveBody();
       }
     }
+    this.carryTrims();
     this.updateNormals();
+  }
+
+  /** Collars move exactly as the cloth under them does, so it never pokes through. */
+  private carryTrims(): void {
+    const { pos, prev, target } = this;
+    for (const { i, on } of this.trims) {
+      for (let a = 0; a < 3; a++) {
+        let moved = 0;
+        for (const [j, w] of on) moved += (pos[j * 3 + a] - target[j * 3 + a]) * w;
+        pos[i * 3 + a] = prev[i * 3 + a] = target[i * 3 + a] + moved;
+      }
+    }
   }
 
   private solveEdges(): void {

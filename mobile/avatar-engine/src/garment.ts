@@ -325,7 +325,7 @@ class Unwrap {
       const d = this.hemDist[i];
       const rib = v.trim === Trim.Rib ? (this.pat.fabric.name === 'puffer' ? 0 : 1) : ribZone && d < ribZone ? 1 : 0;
       const waist = this.pat.kind === 'bottom' && this.pat.leg === 'jogger' && d < 0.04 ? 1 : 0;
-      cloth.push(f.x, m, Math.max(rib, waist), v.trim ? 1 : d);
+      cloth.push(f.x, m, Math.max(rib, waist), v.trim === Trim.Collar ? 2 : v.trim ? 1 : d);
       id = source.push(i) - 1;
       seen.set(key, id);
       return id;

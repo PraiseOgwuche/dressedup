@@ -508,7 +508,11 @@ export function buildPattern(form: Dressform, pat: ClothPattern, worn: Float32Ar
       for (let a = 0; a < 3; a++) v.p[a] += v.n[a] * puff;
     }
   }
-  if (!hasLegs && form.hemY(pat.hem) < splitY - 0.01) mesh = extendDown(form, mesh, pat, splitY, form.hemY(pat.hem));
+  if (!hasLegs && form.hemY(pat.hem) < splitY - 0.01) {
+    mesh = extendDown(form, mesh, pat, splitY, form.hemY(pat.hem));
+    // A coat stays closer to the hips, or trousers would show through it.
+    bridgeHip(mesh, splitY, pat.layer === 2 ? 10 : 44, ease * 0.75);
+  }
   mesh = compact(mesh);
   addTrims(form, mesh, pat);
   return mesh;
@@ -709,6 +713,78 @@ function relax(mesh: Mesh, iterations: number, gap: number): void {
   }
 }
 
+/** The `k` closest points and their weights, nearest first. */
+export function nearest(v: Vtx[], at: P3, k: number): [number, number][] {
+  const best: [number, number][] = [];
+  for (let i = 0; i < v.length; i++) {
+    const p = v[i].p;
+    const d = (p[0] - at[0]) ** 2 + (p[1] - at[1]) ** 2 + (p[2] - at[2]) ** 2;
+    if (best.length === k && d >= best[k - 1][1]) continue;
+    let j = best.length < k ? best.length : k - 1;
+    while (j > 0 && best[j - 1][1] > d) {
+      best[j] = best[j - 1];
+      j--;
+    }
+    best[j] = [i, d];
+  }
+  const sum = best.reduce((s, b) => s + 1 / (b[1] + 1e-5), 0);
+  return best.map(([i, d]) => [i, 1 / (d + 1e-5) / sum]);
+}
+
+/**
+ * Cloth bridges the fold where leg meets hip instead of creasing into it, so
+ * shape and skinning are evened out across the line where a skirt starts to hang.
+ */
+function bridgeHip(mesh: Mesh, splitY: number, passes: number, gap: number): void {
+  const { v, tris } = mesh;
+  const pull = v.map((q) =>
+    q.arm > 0.3 || q.edge & EDGE.waist ? 0 : q.hang > 0 ? 1 - smooth(splitY - q.p[1], 0.02, 0.12) : 1 - smooth(q.s[1] - splitY, 0.03, 0.15),
+  );
+  const nb: Set<number>[] = v.map(() => new Set());
+  for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k++) {
+    const a = tris[i + k], b = tris[i + ((k + 1) % 3)];
+    nb[a].add(b);
+    nb[b].add(a);
+  }
+  for (let it = 0; it < passes; it++) {
+    const next = v.map((q, i) => {
+      if (pull[i] <= 0) return null;
+      let around = [...nb[i]];
+      if (q.edge) around = around.filter((j) => v[j].edge & q.edge);
+      if (around.length < 2) return null;
+      const t = 0.5 * pull[i];
+      const c: P3 = [0, 0, 0];
+      const n: P3 = [q.n[0] * (1 - t), q.n[1] * (1 - t), q.n[2] * (1 - t)];
+      const bones = new Map<number, number>();
+      for (const [b, w] of q.bones) bones.set(b, w * (1 - t));
+      for (const j of around) {
+        for (let a = 0; a < 3; a++) {
+          c[a] += v[j].p[a] / around.length;
+          n[a] += (v[j].n[a] * t) / around.length;
+        }
+        for (const [b, w] of v[j].bones) bones.set(b, (bones.get(b) ?? 0) + (w * t) / around.length);
+      }
+      const l = Math.hypot(...n) || 1;
+      // Every other pass pushes back out, or smoothing would shrink the garment.
+      const p = mix3(q.p, c, it % 2 ? -t * 1.04 : t);
+      p[1] = q.p[1];
+      const d = (p[0] - q.s[0]) * q.n[0] + (p[1] - q.s[1]) * q.n[1] + (p[2] - q.s[2]) * q.n[2];
+      const clear = Math.max(gap, q.under > 0 ? q.under + 0.005 : 0);
+      if (!q.hang && d < clear) for (let a = 0; a < 3; a++) p[a] += q.n[a] * (clear - d);
+      return { p, n: [n[0] / l, n[1] / l, n[2] / l] as P3, bones };
+    });
+    next.forEach((r, i) => r && Object.assign(v[i], r));
+  }
+  v.forEach((q, i) => {
+    if (q.hang > 0) q.s = [...q.p] as P3;
+    else if (pull[i] > 0) {
+      // The cloth rests on this evened-out shape, not on the fold in the skin.
+      const d = Math.max(gap, q.under + 0.006);
+      q.s = mix3(q.s, [q.p[0] - q.n[0] * d, q.p[1] - q.n[1] * d, q.p[2] - q.n[2] * d], pull[i]);
+    }
+  });
+}
+
 /** Grows skirts, dresses and coats down from the hip cut, ring by ring. */
 function extendDown(form: Dressform, mesh: Mesh, pat: ClothPattern, fromY: number, toY: number): Mesh {
   const M = form.marks;
@@ -827,18 +903,17 @@ function addTrims(form: Dressform, mesh: Mesh, pat: ClothPattern): void {
 
   /** Rests a point on the garment underneath it. */
   const rest = (x: number, y: number, z: number, lift: number): { p: P3; ref: Vtx } => {
-    let best = base[0];
-    let bd = Infinity;
-    for (const q of base) {
-      const d = (q.p[0] - x) ** 2 + (q.p[1] - y) ** 2 + (q.p[2] - z) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = q;
-      }
+    // Averaged over the few nearest points, or the trim's edge comes out ragged.
+    const near = nearest(base, [x, y, z], 5);
+    const p: P3 = [0, 0, 0];
+    const n: P3 = [0, 0, 0];
+    for (const [i, w] of near) for (let a = 0; a < 3; a++) {
+      p[a] += base[i].p[a] * w;
+      n[a] += base[i].n[a] * w;
     }
-    const h = (x - best.p[0]) * best.n[0] + (y - best.p[1]) * best.n[1] + (z - best.p[2]) * best.n[2];
-    const up = lift - h;
-    return { p: [x + best.n[0] * up, y + best.n[1] * up, z + best.n[2] * up], ref: best };
+    const l = Math.hypot(...n) || 1;
+    const up = lift - ((x - p[0]) * n[0] + (y - p[1]) * n[1] + (z - p[2]) * n[2]) / l;
+    return { p: [x + (n[0] / l) * up, y + (n[1] / l) * up, z + (n[2] / l) * up], ref: base[near[0][0]] };
   };
 
   if (pat.collar === 'lapel') {

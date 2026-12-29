@@ -15,7 +15,7 @@ export function fabricMaterial(map: THREE.Texture | null, color: string | null, 
     color: color ?? '#ffffff',
     map,
     roughness: fabric.rough,
-    specularIntensity: fabric.name === 'leather' || fabric.name === 'silk' || fabric.name === 'puffer' ? 0.8 : 0.35,
+    specularIntensity: fabric.name === 'leather' || fabric.name === 'puffer' ? 0.8 : fabric.name === 'silk' ? 0.6 : 0.35,
     sheen: fabric.sheen,
     sheenRoughness: fabric.name === 'silk' ? 0.35 : 0.7,
     sheenColor: new THREE.Color('#ffffff').multiplyScalar(0.35),
@@ -27,7 +27,9 @@ export function fabricMaterial(map: THREE.Texture | null, color: string | null, 
     s.uniforms.uCrease = { value: (opts.baked ? 0.35 : 1) * (fabric.name === 'puffer' ? 0.5 : 1 - fabric.stiff * 0.4) };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aCloth; varying vec4 vCloth;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = aCloth;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = aCloth;')
+      // Collars show their folded side, so the shadow offset has to go that way too.
+      .replace('#include <shadowmap_vertex>', 'if (aCloth.w > 1.5) transformedNormal = -transformedNormal;\n#include <shadowmap_vertex>');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
@@ -79,7 +81,10 @@ export function fabricMaterial(map: THREE.Texture | null, color: string | null, 
         // Stitch line just inside each hem.
         float seam = smoothstep(.0011,.0,abs(vCloth.w-.017)) * step(.35, fract(vCloth.x*170.)) * (1.-smoothstep(.0006,.002,pxm));
         diffuseColor.rgb *= 1. - .28*seam;
-        if (!gl_FrontFacing) diffuseColor.rgb *= .62;`,
+        // A soft line round the outer edge of a collar, so it reads against the same cloth.
+        diffuseColor.rgb *= 1. - .3*smoothstep(.074,.09,vCloth.y)*step(1.5,vCloth.w);
+        // The inside is in shade, except on collars, which are folded to show it.
+        if (!gl_FrontFacing && vCloth.w < 1.5) diffuseColor.rgb *= .62;`,
       )
       .replace(
         '#include <normal_fragment_maps>',

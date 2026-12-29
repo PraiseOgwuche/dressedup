@@ -77,7 +77,7 @@ const FABRICS: Record<Fabric['name'], Fabric> = {
   woven: { name: 'woven', stiff: 0.26, stretch: 0.006, thick: 0.001, rough: 0.78, sheen: 0.12 },
   linen: { name: 'linen', stiff: 0.32, stretch: 0.005, thick: 0.0012, rough: 0.9, sheen: 0.1 },
   leather: { name: 'leather', stiff: 0.7, stretch: 0.004, thick: 0.0025, rough: 0.42, sheen: 0 },
-  silk: { name: 'silk', stiff: 0.03, stretch: 0.008, thick: 0.0006, rough: 0.34, sheen: 0.5 },
+  silk: { name: 'silk', stiff: 0.03, stretch: 0.008, thick: 0.0006, rough: 0.47, sheen: 0.5 },
   wool: { name: 'wool', stiff: 0.6, stretch: 0.006, thick: 0.004, rough: 0.94, sheen: 0.5 },
   fleece: { name: 'fleece', stiff: 0.36, stretch: 0.02, thick: 0.0035, rough: 0.95, sheen: 0.4 },
   puffer: { name: 'puffer', stiff: 0.75, stretch: 0.004, thick: 0.02, rough: 0.46, sheen: 0.05 },

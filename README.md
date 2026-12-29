@@ -100,6 +100,10 @@ npm run avatar
 
 `node avatar-engine/scripts/shoot.js out.png shots.json` renders it in headless Chrome, for checking changes by eye.
 
+## Reports and blocking
+
+People can report posts, comments and listings, and block each other. A report hides the content from whoever reported it; three different reporters hide it from everyone but its author. Reports are saved in the database and logged as warnings. There is no admin screen or alert yet, so check them regularly.
+
 ## Whole-closet import
 
 The phone sends photos a few at a time to `/api/v1/closet/imports`. The server sorts them in the background and resumes after a restart. Uncertain items are added with a Review badge; duplicates and unreadable photos wait for a decision. It needs `VISION_PROVIDER=anthropic`, and makes one vision call per photo.

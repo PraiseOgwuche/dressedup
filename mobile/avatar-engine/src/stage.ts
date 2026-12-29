@@ -41,7 +41,7 @@ export class Stage {
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(3, window.devicePixelRatio || 1));
     this.renderer.setClearColor(this.background);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -211,7 +211,8 @@ export class Stage {
         const top = Math.max(...hang.map((v) => v.p[1]));
         const near = hang.filter((v) => v.p[1] > top - 0.05);
         return {
-          top,
+          // The skirt bends more gently than the hip inside it, so hide a little above the join.
+          top: top + 0.05,
           low: Math.min(...hang.map((v) => v.p[1])) + 0.07 + g.pattern.flare * 0.12,
           // Hands hang at the same height, further out.
           wide: Math.max(...near.map((v) => Math.abs(v.p[0]))) + 0.02,
@@ -344,6 +345,11 @@ export class Stage {
 
   start(): void {
     let slow = 0;
+    let apart = 0;
+    const sharpness = (ratio: number) => {
+      this.renderer.setPixelRatio(ratio);
+      this.resize();
+    };
     const loop = (now: number) => {
       requestAnimationFrame(loop);
       const real = (now - this.last) / 1000 || 0.016;
@@ -351,14 +357,20 @@ export class Stage {
       if (this.paused || (window as unknown as { hold?: boolean }).hold) return;
       const began = performance.now();
       this.tick(Math.min(0.034, real));
-      // Trade constraint passes, then resolution, for a steady frame rate.
-      slow = slow * 0.95 + (performance.now() - began) * 0.05;
+      // Trade sharpness and constraint passes for a steady frame rate. Capped, so
+      // one long frame while something loads doesn't count as a slow phone.
+      slow = slow * 0.97 + Math.min(30, performance.now() - began) * 0.03;
+      apart = apart * 0.97 + Math.min(0.06, real) * 0.03;
+      const ratio = this.renderer.getPixelRatio();
+      if (apart > 0.024 && ratio > 2) {
+        sharpness(2);
+        apart = 0;
+      }
       if (slow > 13 && this.quality > 1) {
         this.quality--;
         slow = 6;
-      } else if (slow > 14 && this.renderer.getPixelRatio() > 1.25) {
-        this.renderer.setPixelRatio(1.25);
-        this.resize();
+      } else if (slow > 14 && ratio > 1.25) {
+        sharpness(1.25);
         slow = 6;
       }
     };
