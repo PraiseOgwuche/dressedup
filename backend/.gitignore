@@ -50,5 +50,6 @@ secrets/
 # Uploaded media (local storage)
 media/
 
-# Self-hosted model weights (download via scripts/download_fashionclip.py)
-models/
+# Self-hosted model weights (download via scripts/download_fashionclip.py).
+# The leading slash matters: without it this also hides app/models/.
+/models/
